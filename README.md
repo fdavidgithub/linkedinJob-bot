@@ -84,14 +84,17 @@ No **formulário automático**:
 - campos comuns (nome, e-mail, telefone, LinkedIn, cidade, site, cargo e empresa atuais) vêm do perfil;
 - pretensão salarial vem de `SALARY_EXPECTATION_CLT` / `SALARY_EXPECTATION_PJ` (ver abaixo);
 - campo que o bot não sabe responder vira pergunta no Telegram (botões para seleção, ou resposta
-  por reply para texto livre). A resposta fica salva em `data/linkedin_answers.json` e é
+  por reply para texto livre; com mais de 20 opções a pergunta vira texto livre listando as
+  primeiras 30 e aceita a opção digitada, sem diferenciar maiúsculas). A resposta fica salva em `data/linkedin_answers.json` e é
   reaproveitada em outras vagas. São no máximo 3 rodadas de perguntas; depois disso, a vaga
   cai no fluxo manual;
 - CAPTCHA, tela de login/senha, criação de conta, upload que não seja o currículo ou formulário
   não encontrado → bloqueado, cai no fluxo manual com o motivo;
 - o sucesso só é declarado com uma mensagem de confirmação na página. Clicou em enviar sem
-  confirmação → "envio sem confirmação; confira no site". Erro de validação → falha com
-  "🔄 Tentar de novo".
+  confirmação, ou erro depois do clique → "envio sem confirmação; confira no site" (nunca cai no
+  fluxo manual, para não candidatar duas vezes). Erro de validação → falha com
+  "🔄 Tentar de novo", que refaz a candidatura automática. Se o currículo manual também não
+  puder ser entregue no Telegram, a vaga fica em falha com "🔄 Tentar de novo" (reenvia o pacote).
 
 ### Pretensão salarial
 

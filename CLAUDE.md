@@ -114,7 +114,11 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
     e-mail (`email_sender.send`). `tick` processa uma candidatura por vez com `apply_form.run_application`
     (contexto de navegador novo, sem cookies); máx. 3 rodadas de perguntas, depois manual. Callbacks
     próprios: `lidone:`, `liqa:`, `limanual:`. `handle_reply` recebe a resposta a uma pergunta
-    (texto livre, `force_reply`). `already_delivered` impede reenvio após crash.
+    (texto livre, `force_reply`). `already_delivered` impede reenvio após crash. Estados da fila
+    (`linkedin_apply.json`): `processing` (nunca clicou em enviar → reexecuta), `submitting` (gravado
+    ANTES do clique → num crash vira `submitted_unconfirmed`), `failed` (erro de validação) e
+    `manual_failed` (pacote manual não entregue); os dois últimos voltam por `retry_preparation`.
+    `blocked` → manual; erro depois do clique → `submitted_unconfirmed`, nunca manual.
   - `store.py` — `data/linkedin_jobs.json` (registro por vaga, escrita atômica + `RLock`),
     `data/linkedin_state.json` (última busca + `blocked_streak`). `duplicate_reason`: mesmo id, mesma
     URL normalizada, ou mesma impressão `empresa+título` (`fingerprint`) nos últimos
@@ -154,7 +158,7 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
   atômica). `add_pending`, `record_decision` (gravado IMEDIATAMENTE no clique, antes de qualquer envio:
   uma aprovação não se perde se o processo cair — `process_pending_approvals` a retoma), `approve_with_proposal`,
   `update_proposal`, `set_pending_edit`/`find_by_prompt_message_id`, `mark_failed`/`retry_failed`
-  (descartado após 7 dias), `get_decided_unresolved`, `resolve`. Entradas de fontes removidas (sem
+  (`mark_failed` só descarta, após 7 dias, falhas de fontes registradas — entradas legadas nunca), `get_decided_unresolved`, `resolve`. Entradas de fontes removidas (sem
   `"source"` ou com nome antigo) ficam no arquivo e respondem "fonte removida" — nunca são entregues.
 - `notifier.py` — só notificações comuns a todas as fontes, falhando sempre em silêncio:
   `notify_activity` (log de atividade no Telegram, desligável com `ACTIVITY_LOG_TELEGRAM=false`),
