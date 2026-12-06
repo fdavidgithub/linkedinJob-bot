@@ -217,8 +217,9 @@ baixa, enviadas pro Telegram, erros, duração. Sem credenciais/cookies nos logs
   ("pretensão salarial", "expectativa salarial", "remuneração pretendida", "salário desejado",
   "salary expectation", "desired salary", "expected salary", "compensation expectation"):
   1. rótulo cita PJ/"pessoa jurídica"/"contractor" → PJ; cita CLT/"carteira" → CLT;
-  2. senão, a vaga indica o regime (`employment_type`/título/descrição: "PJ", "pessoa
-     jurídica", "contractor", "contract" → PJ; "CLT", "efetivo", "carteira assinada" → CLT);
+  2. senão, a vaga indica o regime por termo explícito no título/descrição ("CLT", "efetivo",
+     "carteira assinada" → CLT; "PJ", "pessoa jurídica", "contractor" → PJ; os dois → ambíguo);
+     o genérico "contract" só conta quando vem do `employment_type` (ajuste da revisão);
   3. senão, campo de texto livre → `"CLT: R$ 15.000,00 / PJ: R$ 20.000,00"` (só os informados);
      campo numérico ou select → pergunta no Telegram.
   Campo numérico recebe só dígitos (`15000`); texto recebe `R$ 15.000,00`; select usa a opção
