@@ -102,7 +102,7 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
   - `client.py` — adaptador JobSpy: `build_settings` (valida o `config.yaml`; `ConfigError`),
     `build_queries` (produto `keywords × locations`; `easy_apply` e `country_indeed`), `search`
     (passada normal com descrição + passada extra `easy_apply=True` sem descrição, só pra marcar
-    Easy Apply; até 3 tentativas com espera 30 s/90 s em erro/bloqueio; `SearchResult.blocked`),
+    Easy Apply; bloqueio (403/429/"blocked") interrompe a busca inteira na hora, sem espera; erro transitório tenta até 3 vezes (15 s/30 s, teto de 60 s de espera por busca); `SearchResult.blocked`),
     `normalize_row` (DataFrame → dict sem tipos do pandas; `id = "li-<n>"`, `job_url` normalizada),
     `detect_workplace` (remote/hybrid pt+en; nunca infere presencial), `fetch_application_url` (lê
     o `code#applyUrl` da página pública da vaga; link do próprio LinkedIn é recusado).

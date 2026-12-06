@@ -168,6 +168,10 @@ class SearchResult:
     duration_s: float
 
 
+_RETRY_DELAYS = (15, 30)
+_MAX_SLEEP_SECONDS = 60  # total per search, so the single bot loop never stalls long
+
+
 def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchResult:
     scrape = scrape or jobspy.scrape_jobs
     started = time.monotonic()
@@ -176,7 +180,10 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
     passes = [(settings.easy_apply_only, True)]
     if settings.detect_easy_apply and not settings.easy_apply_only:
         passes.append((True, False))
+    slept = 0
     for easy, descriptions in passes:
+        if result.blocked:
+            break
         for query in build_queries(settings, easy, descriptions):
             result.queries += 1
             frame = None
@@ -189,12 +196,20 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
                     break
                 except Exception as exc:
                     message = str(exc)
-                    result.blocked |= any(x in message.lower() for x in ("403", "429", "blocked"))
                     frame = None
-                    if isinstance(exc, ValueError) or attempt == 2:
+                    if any(x in message.lower() for x in ("403", "429", "blocked")):
+                        # Blocked: stop the whole search now; retrying only extends the block.
+                        result.blocked = True
                         result.errors.append(message)
                         break
-                    sleep((30, 90)[attempt])
+                    delay = _RETRY_DELAYS[attempt] if attempt < len(_RETRY_DELAYS) else None
+                    if isinstance(exc, ValueError) or delay is None or slept + delay > _MAX_SLEEP_SECONDS:
+                        result.errors.append(message)
+                        break
+                    slept += delay
+                    sleep(delay)
+            if result.blocked:
+                break
             if frame is None:
                 continue
             records = frame.to_dict("records")

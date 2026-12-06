@@ -38,10 +38,10 @@ def test_search_retries_and_marks_easy_apply():
         calls.append(kwargs)
         frame = pd.DataFrame([{"id": "li-1", "title": "Dev", "job_url": "https://x/1"}])
         if len(calls) == 1:
-            frame.attrs["errors"] = {"linkedin": "429 blocked"}
+            frame.attrs["errors"] = {"linkedin": "temporary upstream failure"}
         return frame
     result = client.search(settings, scrape=scrape, sleep=waits.append)
-    assert waits == [30] and result.blocked
+    assert waits == [15] and not result.blocked
     assert len(result.jobs) == 1 and result.jobs[0]["easy_apply"] is True
 
 
@@ -102,7 +102,7 @@ def test_required_fields_are_checked(row):
     assert client.normalize_row(row, datetime.now(timezone.utc)) is None
 
 
-def test_retry_exhaustion_uses_both_waits():
+def test_block_exhaustion_does_not_retry():
     settings = client.build_settings({"linkedin": {"search": {"keywords": ["x"], "detect_easy_apply": False}}})
     waits, calls = [], []
     def scrape(**kwargs):
@@ -111,7 +111,7 @@ def test_retry_exhaustion_uses_both_waits():
         frame.attrs["errors"] = {"linkedin": "403 blocked"}
         return frame
     result = client.search(settings, scrape=scrape, sleep=waits.append)
-    assert waits == [30, 90] and len(calls) == 3 and result.blocked and result.errors
+    assert waits == [] and len(calls) == 1 and result.blocked and result.errors
 
 
 def test_application_url_http_error():
@@ -153,3 +153,34 @@ def test_non_public_application_hosts_are_rejected(target):
     from urllib.parse import quote
     url, error = client.fetch_application_url("https://x", _apply_response(f"https://linkedin.com/a?url={quote(target, safe='')}"))
     assert url is None and error
+
+
+def test_blocked_stops_whole_search_without_sleeping():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["a", "b"], "detect_easy_apply": True}}})
+    calls, sleeps = [], []
+    def scrape(**kwargs):
+        calls.append(kwargs)
+        raise RuntimeError("HTTP 429 too many requests")
+    result = client.search(settings, scrape=scrape, sleep=sleeps.append)
+    assert result.blocked and len(calls) == 1 and sleeps == []
+
+
+def test_transient_errors_retry_with_capped_sleep_and_do_not_flag_blocked():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["a", "b", "c"], "detect_easy_apply": False}}})
+    sleeps = []
+    def scrape(**kwargs):
+        raise OSError("connection reset")
+    result = client.search(settings, scrape=scrape, sleep=sleeps.append)
+    assert not result.blocked and sum(sleeps) <= 60 and len(result.errors) == 3
+
+
+def test_blocked_reflects_final_state_after_recovery():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["a"], "detect_easy_apply": False}}})
+    attempts = []
+    def scrape(**kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OSError("timeout")
+        return pd.DataFrame([{"id": "li-1", "title": "Dev", "job_url": "https://x/1"}])
+    result = client.search(settings, scrape=scrape, sleep=lambda _: None)
+    assert not result.blocked and len(result.jobs) == 1
