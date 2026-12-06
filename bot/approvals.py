@@ -1,7 +1,7 @@
 """
-Fila de propostas prontas aguardando aprovação humana via Telegram (ver telegram_dispatcher.py e
+Fila de itens prontos (vaga LinkedIn, e-mail manual) aguardando aprovação humana via Telegram (ver telegram_dispatcher.py e
 JobSource.resolve_approval em bot/sources/base.py). Persiste em data/pending_approvals.json — mesmo padrão
-de escrita atômica (.tmp + os.replace) e lock de thread de storage.py.
+de escrita atômica (.tmp + os.replace) e lock de thread de bot/sources/linkedin/store.py.
 
 O campo "decision" é o que dá segurança contra crash: telegram_dispatcher grava a
 decisão aqui IMEDIATAMENTE ao receber o clique no Telegram, antes de qualquer interação
@@ -141,7 +141,7 @@ def approve_with_proposal(project_id: str, proposal: dict) -> bool:
     """
     Grava a proposta (com o valor/prazo digitados pelo usuário) E a decisão "approved" no
     mesmo lock — reply "valor prazo" a um pedido de valor manual (ver
-    Freelas99Source.handle_reply). Mesma proteção de update_proposal: False se a entrada não
+    uma fonte que peça valor digitado). Mesma proteção de update_proposal: False se a entrada não
     existir ou já tiver decisão gravada.
     """
     with _LOCK:

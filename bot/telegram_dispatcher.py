@@ -6,7 +6,7 @@ novo" — vivem aqui e servem qualquer fonte: o que muda por fonte (texto da men
 campos editáveis, como preparar de novo) vem da interface JobSource. Botões exclusivos de
 uma fonte são registrados por ela (JobSource.callback_routes), nunca por um if aqui.
 
-Nunca toca o Playwright: só grava decisões/edições (approvals.py, manual_queue.py) — o
+Nunca toca o Playwright: só grava decisões/edições (approvals.py e o estado das fontes) — o
 envio de verdade é feito depois, no loop principal (JobSource.resolve_approval).
 """
 from bot import approvals, telegram_api
@@ -200,7 +200,7 @@ class TelegramDispatcher:
         """
         "🔄 Tentar de novo" numa notificação de falha:
         - falha no ENVIO de algo já aprovado (entrada "failed" em approvals): volta pra
-          "approved" e o próximo tick reenvia a MESMA proposta (com edições) — sem pedir
+          "approved" e o próximo tick reenvia o MESMO item (com edições) — sem pedir
           aprovação de novo;
         - senão, falha no PREPARO: a fonte decide como preparar de novo
           (JobSource.retry_preparation).

@@ -1,7 +1,6 @@
 """
-Envio de e-mail por SMTP (candidatura a vagas). Chamado por GitHubSource.deliver depois da
-aprovação no Telegram e, sem aprovação (envio automático), pela fonte APinfo
-(bot/sources/apinfo/client.py).
+Envio de e-mail por SMTP (candidatura a vagas). Chamado por LinkedInSource.deliver (candidatura por
+e-mail) e por EmailManualSource.deliver, sempre depois da aprovação no Telegram.
 
 Config no .env: SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = SSL), SMTP_USER,
 SMTP_PASSWORD, EMAIL_FROM (default SMTP_USER) e EMAIL_FROM_NAME (opcional). No Gmail,
@@ -32,7 +31,7 @@ _LINK_REGEX = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 def render_links(text: str) -> tuple[str, str]:
     """
-    Converte links no formato [texto](url) do template (github_jobs.email.texto) em
+    Converte links no formato [texto](url) do template (email_manual.texto) em
     (texto_puro, html): no texto puro vira "texto (url)"; no HTML, <a href> com o resto do
     texto escapado e quebras de linha em <br>. O e-mail vai com as duas versões — o
     cliente de e-mail mostra o HTML (link na palavra) e cai pro texto puro se não suportar.
@@ -50,7 +49,7 @@ def send(
 ) -> tuple[bool, str]:
     """
     Retorna (sucesso, detalhe). Nunca levanta exceção. `body_html` vira a alternativa HTML;
-    `bcc` é cópia oculta (ex: apinfo_jobs.email.copia_para_mim).
+    `bcc` é cópia oculta (ex: email_manual.copia_para_mim).
     """
     host = os.environ.get("SMTP_HOST")
     user = os.environ.get("SMTP_USER")

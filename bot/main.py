@@ -193,7 +193,7 @@ def main() -> None:
     interval_max = int(os.environ.get("CHECK_INTERVAL_MAX_SECONDS", 420))
     approval_poll_interval = int(os.environ.get("APPROVAL_POLL_INTERVAL_SECONDS", 20))
     # Cadência do loop interno enquanto alguma fonte tem item com pressa (JobSource.urgent,
-    # ex: proposta promovida no 99Freelas — só o primeiro freelancer do projeto consegue).
+    # ex: item que precisa de resposta rápida).
     urgent_poll_interval = int(os.environ.get("URGENT_POLL_INTERVAL_SECONDS", 3))
 
     sources = registry.enabled_sources(config)

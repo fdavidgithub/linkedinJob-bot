@@ -6,7 +6,7 @@ LinkedIn) e escreve no chat do bot principal
     Roberta Vaga Front End Sr. roberta@empresa.com.br   (sem vírgula: nome = 1ª palavra)
 
 → o bot manda uma prévia com "✅ Enviar"/"❌ Cancelar" e, no clique, envia o MESMO currículo
-da fonte APinfo (apinfo_jobs.email.anexo, com a mesma cópia oculta) com o texto de
+configurado em email_manual.anexo (com a cópia oculta de email_manual.copia_para_mim) com o texto de
 email_manual.texto do config.yaml. Sem histórico de envios (decisão do usuário).
 
 Não é uma fonte de vagas de verdade (não varre nada): é uma "fonte" só pra reaproveitar o
@@ -165,7 +165,7 @@ class EmailManualSource(JobSource):
             "email_to": email_to,
             "assunto": assunto,
             "texto": plain,
-            # Só manda HTML se o template usa links [texto](url) — igual ao APinfo.
+            # Só manda HTML se o template usa links [texto](url) — só quando o texto tem links.
             "texto_html": html if plain != texto else None,
             "anexo": email_sender.resolve_attachment_path(email_config.get("anexo")),
             "bcc": os.environ.get("SMTP_USER") if email_config.get("copia_para_mim") else None,

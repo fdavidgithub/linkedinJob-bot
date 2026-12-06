@@ -1,5 +1,5 @@
 """
-Contrato de uma fonte de vagas (99Freelas, GitHub, ...). O núcleo do bot — loop de
+Contrato de uma fonte de vagas (hoje LinkedIn e e-mail manual). O núcleo do bot — loop de
 main.py, portão de aprovação (approvals.py) e roteamento do Telegram
 (telegram_dispatcher.py) — só conversa com fontes por esta interface e nunca pergunta
 "qual fonte é essa?". Adicionar uma fonte nova = subclasse de JobSource + registrar em
@@ -52,8 +52,8 @@ class CallbackRoute:
 
 
 class JobSource(ABC):
-    name: ClassVar[str]           # gravado em project["source"] (ex: "99freelas")
-    tag: ClassVar[str]            # prefixo das mensagens no Telegram (ex: "<b>[99Freelas]</b>")
+    name: ClassVar[str]           # gravado em project["source"] (ex: "linkedin")
+    tag: ClassVar[str]            # prefixo das mensagens no Telegram (ex: "<b>[LinkedIn]</b>")
     # May be overridden by a property for configuration-dependent sources.
     needs_browser: ClassVar[bool] = False
     supports_dry_run: ClassVar[bool] = False

@@ -1,6 +1,6 @@
 """
 Infra comum dos testes: isola data/ num tmp_path, troca o Telegram por um fake que grava
-as chamadas e congela a data (utils.daily_quota depende dos dias do mês corrente).
+as chamadas.
 
 Nenhum teste toca a rede, o Playwright ou o data/ real. O fixture `api` é o ÚNICO lugar
 que conhece onde cada função mora no código — se um refactor mover algo de módulo, só ele
@@ -9,7 +9,6 @@ muda; os testes em si (e os snapshots) continuam iguais.
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -36,7 +35,6 @@ EMAIL_MANUAL = registry.source_of({"source": "email_manual"})
 
 SNAPSHOT_DIR = os.path.join(os.path.dirname(__file__), "snapshots")
 CHAT_ID = "4242"
-FIXED_TODAY = date(2026, 9, 25)  # setembro = 30 dias → daily_quota(240) == 8
 
 
 # --- Telegram falso --------------------------------------------------------------------
@@ -127,13 +125,11 @@ def telegram(monkeypatch) -> FakeTelegram:
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path, telegram):
     for key in list(os.environ):
-        if key.startswith(("SMTP_", "EMAIL_", "GITHUB_", "TELEGRAM_", "PORTFOLIO_", "APINFO_", "SALARY_")):
+        if key.startswith(("SMTP_", "EMAIL_", "TELEGRAM_", "SALARY_")):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "TOKEN")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT_ID)
     monkeypatch.setenv("ACTIVITY_LOG_TELEGRAM", "true")
-    monkeypatch.setenv("MONTHLY_PROPOSAL_QUOTA", "240")
-
 
     for module, attr, name in _data_paths():
         monkeypatch.setattr(module, attr, str(tmp_path / name))

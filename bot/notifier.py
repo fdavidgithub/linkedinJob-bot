@@ -8,7 +8,7 @@ cliques/respostas em telegram_dispatcher.py. Este módulo NÃO importa bot.sourc
 é que importam ele) — mantém o grafo de imports sem ciclo.
 
 Falha sempre silenciosamente (só loga um warning): notificação nunca deve derrubar o
-ciclo do bot nem impedir o registro da proposta em storage.py.
+ciclo do bot nem impedir o registro da vaga em bot/sources/linkedin/store.py.
 """
 import logging
 import os
