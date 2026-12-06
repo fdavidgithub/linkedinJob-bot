@@ -30,7 +30,7 @@ aprovação no Telegram, registro/deduplicação, backoff por bloqueio e dry run
 | M4 | **Glassdoor**: sempre **manual** nesta versão (o JobSpy 1.5.0 não devolve link externo do Glassdoor). |
 | M5 | A mesma vaga publicada em mais de uma fonte é avisada **uma vez só**: deduplicação entre fontes pela impressão `empresa+título` (a mesma `fingerprint` do LinkedIn) antes de chamar a IA. |
 | M6 | **Bloqueio é por fonte**: cada fonte tem seu próprio `last_search`/`blocked_streak`; o LinkedIn bloqueado não atrasa as outras. Nunca proxy, troca de IP/User-Agent ou qualquer evasão. |
-| M7 | Executor: definido pelo usuário na aprovação do plano (OpenCode, que é o padrão do `AGENTS.md`, ou Codex, usado na PR #1). |
+| M7 | Executor: **Codex** (modelo padrão configurado), escolhido pelo usuário na aprovação do plano (2026-12-06), no lugar do OpenCode. |
 
 ## 3. Fora de escopo
 
