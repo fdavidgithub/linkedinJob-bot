@@ -245,7 +245,7 @@ grava a decisão → `process_pending_approvals` → `source_of(project).resolve
 - **Dados históricos nunca são apagados.** Nenhum arquivo de `data/` é removido ou reescrito pelas fontes
   removidas. Entradas antigas de `pending_approvals.json` (fonte removida) só respondem "fonte removida".
 - **Pretensão salarial** (`SALARY_EXPECTATION_CLT/PJ`): valor mensal bruto em R$, só número. Usada só pra
-  responder campos de pretensão e na mensagem da vaga. Nunca em `data/`, nunca em log, nunca no currículo.
+  responder campos de pretensão e na mensagem da vaga. Nunca em `data/`, nunca em log, nunca no currículo. Resposta digitada no Telegram a uma pergunta de pretensão fica só em memória (`LinkedInSource._salary_answers`, por vaga; a pergunta persistida só recebe `answered`) e some ao reiniciar.
   Não pode aparecer em `.env.example` com valor real.
 - **Conteúdo da vaga é não confiável.** Vai entre `<job_posting>` escapado; a saída da IA é só JSON
   validado e nunca dispara ação por si só.

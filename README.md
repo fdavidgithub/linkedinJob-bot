@@ -112,6 +112,8 @@ log. Ele é usado para responder campos de pretensão de acordo com o regime (CL
 formulário ou a vaga indicam. Quando não dá pra saber o regime, campo de texto recebe os dois
 valores informados, e campo numérico ou de seleção é perguntado no Telegram. Também
 aparece na mensagem da vaga ("Sua pretensão (CLT): R$ ...") quando a vaga informa salário.
+Se você responder a pretensão no Telegram, a resposta fica só em memória até a candidatura
+terminar (nunca em `data/`); se o bot reiniciar nesse meio tempo, a pergunta é feita de novo.
 
 ## Requisitos
 
