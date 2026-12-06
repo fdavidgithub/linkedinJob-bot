@@ -131,6 +131,10 @@ def isolated(monkeypatch, tmp_path, telegram):
     monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT_ID)
     monkeypatch.setenv("ACTIVITY_LOG_TELEGRAM", "true")
 
+    # No real DNS in tests: every hostname resolves to a public address.
+    from bot.sources.linkedin import client as _client
+    monkeypatch.setattr(_client, "_resolve_addresses", lambda host: ["93.184.216.34"])
+
     for module, attr, name in _data_paths():
         monkeypatch.setattr(module, attr, str(tmp_path / name))
 

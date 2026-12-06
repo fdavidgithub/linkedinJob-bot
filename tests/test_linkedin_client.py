@@ -184,3 +184,20 @@ def test_blocked_reflects_final_state_after_recovery():
         return pd.DataFrame([{"id": "li-1", "title": "Dev", "job_url": "https://x/1"}])
     result = client.search(settings, scrape=scrape, sleep=lambda _: None)
     assert not result.blocked and len(result.jobs) == 1
+
+
+@pytest.mark.parametrize("host", ["127.1", "10.1", "192.168.1", "0x7f.0.0.1", "2130706433", "printer.local", "db.internal", "host.localdomain", "a.localhost", "localhost", "1.2.3.4.5", "0x7f.1"])
+def test_numeric_and_internal_hostnames_are_not_public(host):
+    assert not client._public_host(host)
+
+
+def test_public_host_checks_resolution(monkeypatch):
+    assert client._public_host("boards.greenhouse.io")
+    monkeypatch.setattr(client, "_resolve_addresses", lambda host: ["10.0.0.7"])
+    assert not client._public_host("sneaky.example.com")
+    monkeypatch.setattr(client, "_resolve_addresses", lambda host: ["93.184.216.34", "127.0.0.1"])
+    assert not client._public_host("mixed.example.com")
+    def fail(host):
+        raise OSError("nxdomain")
+    monkeypatch.setattr(client, "_resolve_addresses", fail)
+    assert not client._public_host("gone.example.com")

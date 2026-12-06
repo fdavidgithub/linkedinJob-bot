@@ -3,6 +3,7 @@ import logging
 import ipaddress
 import math
 import re
+import socket
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -237,16 +238,46 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
     return result
 
 
+_PRIVATE_SUFFIXES = (".local", ".internal", ".localdomain", ".localhost", ".lan", ".home", ".corp")
+_NUMERIC_LABEL = re.compile(r"^(0x[0-9a-f]*|[0-9]+)$")
+
+
+def _resolve_addresses(host: str) -> list[str]:
+    """Resolve a host to IP strings (separate function so tests can replace it)."""
+    return [info[4][0] for info in socket.getaddrinfo(host, None)]
+
+
+def _global_ip(text: str) -> bool:
+    try:
+        address = ipaddress.ip_address(text.split("%")[0])
+    except ValueError:
+        return False
+    if getattr(address, "ipv4_mapped", None):
+        address = address.ipv4_mapped
+    return address.is_global and not address.is_multicast
+
+
 def _public_host(host: str) -> bool:
-    """True for a public DNS name; false for localhost, dotless names and non-public IP literals."""
+    """True for a public DNS name; false for localhost, dotless names, non-public or inet_aton-style IPs."""
     host = host.strip("[]").lower().rstrip(".")
-    if not host or host == "localhost" or host.endswith(".localhost"):
+    if not host or host == "localhost" or host.endswith(_PRIVATE_SUFFIXES):
         return False
     try:
-        address = ipaddress.ip_address(host)
+        ipaddress.ip_address(host)
+        return _global_ip(host)
     except ValueError:
-        return "." in host
-    return address.is_global and not address.is_multicast
+        pass
+    if "." not in host:
+        return False
+    labels = host.split(".")
+    # 127.1, 10.1, 0x7f.0.0.1, 2130706433: legacy numeric forms that resolvers map to IPv4.
+    if _NUMERIC_LABEL.match(labels[-1]) or all(_NUMERIC_LABEL.match(label) for label in labels):
+        return False
+    try:
+        addresses = _resolve_addresses(host)
+    except Exception:
+        return False
+    return bool(addresses) and all(_global_ip(address) for address in addresses)
 
 
 def fetch_application_url(job_url, http_get=requests.get) -> tuple[str | None, str | None]:
