@@ -85,3 +85,53 @@ def test_duplicates_are_not_evaluated_and_low_scores_are_recorded(monkeypatch, t
     source.run_cycle(config)
     assert calls == ["li-low"] and store.get("li-low")["status"] == "low_score"
     assert approvals.get_pending("li-low") is None
+
+
+def test_scan_filters_and_skips_republished_job(monkeypatch, tmp_path):
+    from bot.sources.linkedin import source as module
+    (tmp_path / "Profile.csv").write_text("First Name,Last Name\nAda,Lovelace\n")
+    (tmp_path / "Positions.csv").write_text("Company Name,Title\nAcme,Dev\n")
+    config = {"profile": {"linkedin_export": str(tmp_path)}, "linkedin": {"search": {"keywords": ["x"]}, "filters": {"exclude_keywords": ["sales"]}, "evaluation": {"enabled": False}}}
+    def make(id, title, company, url):
+        return client.normalize_row({"id": id, "title": title, "company": company, "job_url": url}, datetime.now(timezone.utc))
+    store.register(make("li-old", "Dev", "Acme", "https://x/old"), "applied")
+    jobs = [make("li-repost", "Dev", "Acme", "https://x/new"), make("li-filtered", "Sales", "Other", "https://x/sales"), make("li-queued", "Python", "Third", "https://x/python")]
+    calls = []
+    monkeypatch.setattr(client, "search", lambda *a, **k: calls.append(True) or client.SearchResult(jobs, 0, 0, [], False, 1, 0))
+    source = LinkedInSource()
+    source.is_enabled(config)
+    source.run_cycle(config)
+    source.run_cycle(config)
+    assert len(calls) == 1
+    assert store.get("li-repost") is None
+    assert store.get("li-filtered")["status"] == "filtered"
+    assert store.get("li-queued")["status"] == "pending_approval"
+
+
+def test_views_publication_and_salary():
+    from datetime import date
+    assert views.published_ago("2026-12-06", date(2026, 12, 6)) == "hoje"
+    assert views.published_ago("2026-12-05", date(2026, 12, 6)) == "há 1 dia"
+    assert views.published_ago(None, date(2026, 12, 6)) == "não informada"
+    assert views.salary_text({}) == "não informado"
+
+
+def test_approval_snapshot_with_evaluation(snapshot):
+    job = {"id": "li-evaluated", "title": "Developer", "company": "Acme", "job_url": "https://example.com", "description": "Python"}
+    evaluation = {"score": 80, "summary": "Bom encaixe", "strengths": ["Python"], "gaps": ["Cloud"]}
+    snapshot("linkedin_aprovacao_avaliada", {"text": views.approval_text(job, evaluation), "keyboard": views.approval_keyboard(job["id"])})
+
+
+def test_blocked_backoff_prevents_search(monkeypatch):
+    config = {"linkedin": {"search": {"keywords": ["x"]}, "monitoring": {"interval_minutes": 15}}}
+    monkeypatch.setattr(store, "last_search", lambda: {"last_search": datetime.now(timezone.utc).isoformat(), "blocked_streak": 2})
+    monkeypatch.setattr(client, "search", lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected search")))
+    LinkedInSource().run_cycle(config)
+
+
+def test_search_failure_is_returned_without_exception(monkeypatch):
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["x"], "detect_easy_apply": False}}})
+    def fail(**kwargs):
+        raise OSError("connection failed")
+    result = client.search(settings, scrape=fail, sleep=lambda _: None)
+    assert result.jobs == [] and result.errors == ["connection failed"]

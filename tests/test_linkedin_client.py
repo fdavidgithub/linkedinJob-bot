@@ -84,3 +84,51 @@ def test_external_application_error_and_missing_element():
     def fail(*args, **kwargs):
         raise OSError("offline")
     assert client.fetch_application_url("https://x", fail) == (None, "offline")
+
+
+def test_easy_apply_only_and_empty_result():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["x"], "easy_apply_only": True}}})
+    calls = []
+    def scrape(**kwargs):
+        calls.append(kwargs)
+        return pd.DataFrame()
+    result = client.search(settings, scrape=scrape)
+    assert result.jobs == [] and result.errors == []
+    assert len(calls) == 1 and calls[0]["easy_apply"] is True
+
+
+@pytest.mark.parametrize("row", [{"title": "Dev", "job_url": "https://x"}, {"id": "li-1", "job_url": "https://x"}, {"id": "li-1", "title": "Dev"}])
+def test_required_fields_are_checked(row):
+    assert client.normalize_row(row, datetime.now(timezone.utc)) is None
+
+
+def test_retry_exhaustion_uses_both_waits():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["x"], "detect_easy_apply": False}}})
+    waits, calls = [], []
+    def scrape(**kwargs):
+        calls.append(kwargs)
+        frame = pd.DataFrame()
+        frame.attrs["errors"] = {"linkedin": "403 blocked"}
+        return frame
+    result = client.search(settings, scrape=scrape, sleep=waits.append)
+    assert waits == [30, 90] and len(calls) == 3 and result.blocked and result.errors
+
+
+def test_application_url_http_error():
+    class Response:
+        def raise_for_status(self):
+            raise RuntimeError("404")
+    assert client.fetch_application_url("https://x", lambda *a, **k: Response()) == (None, "404")
+
+
+def test_easy_apply_only_marks_every_returned_job():
+    settings = client.build_settings({"linkedin": {"search": {"keywords": ["x"], "easy_apply_only": True}}})
+    result = client.search(settings, scrape=lambda **kw: pd.DataFrame([{"id": "li-2", "title": "Dev", "job_url": "https://x/2"}]))
+    assert result.jobs[0]["easy_apply"] is True
+
+
+def test_date_objects_are_normalized():
+    from datetime import date
+    for value in (date(2026, 12, 5), datetime(2026, 12, 5, tzinfo=timezone.utc), pd.Timestamp("2026-12-05")):
+        job = client.normalize_row({"id": "li-1", "title": "Dev", "job_url": "https://x", "date_posted": value}, datetime.now(timezone.utc))
+        assert job["published_at"] == "2026-12-05"

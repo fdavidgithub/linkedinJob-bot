@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from bot import dry_run
+from bot import approvals, dry_run
 from bot.sources.linkedin import client, source, store
 
 
@@ -17,6 +17,9 @@ def test_simulation_never_queues_or_registers(monkeypatch, telegram, tmp_path):
     assert "[DRY RUN]" in telegram.last("sendMessage")["text"]
     assert "reply_markup" not in telegram.last("sendMessage")
     assert seen == {"li-1"}
+    from pathlib import Path
+    assert not Path(store.DATA_PATH).exists()
+    assert not Path(approvals.DATA_PATH).exists()
     instance.simulate_cycle(config, seen, with_resume=False)
     assert len(telegram.of("sendMessage")) == 1
 
@@ -43,3 +46,14 @@ def test_once_runs_one_cycle_without_delivery(monkeypatch, telegram):
     assert dry_run.load_seen() == {"li-2"}
     assert any("[DRY RUN]" in p["text"] for p in telegram.of("sendMessage"))
     assert store.get("li-2") is None
+
+
+def test_simulation_generates_at_most_one_resume(monkeypatch, telegram, tmp_path):
+    from bot import resume
+    jobs = [client.normalize_row({"id": f"li-{i}", "title": "Dev", "company": "Acme", "job_url": f"https://example.com/{i}"}, datetime.now(timezone.utc)) for i in (1, 2)]
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult(jobs, 0, 0, [], False, 1, 0))
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "skills": [], "positions": [], "contact": {}})
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    source.LinkedInSource().simulate_cycle({"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}}, "resume": {"tailor": False}}, set(), True)
+    assert len(telegram.of("sendDocument")) == 1
+    assert "[DRY RUN]" in telegram.last("sendDocument")["caption"]

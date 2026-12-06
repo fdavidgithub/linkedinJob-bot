@@ -25,3 +25,15 @@ def test_unknown_workplace_respects_setting():
     job = {**BASE, "workplace_type": None}
     assert is_match(job, {"remote_only": True}, NOW)[0]
     assert not is_match(job, {"remote_only": True, "accept_unknown_workplace": False}, NOW)[0]
+
+
+def test_combined_filters_require_all_rules():
+    filters = {"require_all": ["python"], "require_any": ["developer", "java"], "remote_only": True, "employment_types": ["full"], "seniority": ["senior"]}
+    assert is_match(BASE, filters, NOW)[0]
+    assert not is_match({**BASE, "workplace_type": "hybrid"}, filters, NOW)[0]
+
+
+def test_salary_filter_ignores_unknown_salary_and_unknown_workplace():
+    filters = {"min_salary": 20000, "min_salary_currency": "BRL"}
+    assert is_match({**BASE, "salary_min": None, "salary_max": None}, filters, NOW)[0]
+    assert is_match({**BASE, "workplace_type": None}, {"workplace_types": ["onsite"]}, NOW)[0]

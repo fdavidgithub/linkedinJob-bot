@@ -59,3 +59,24 @@ def test_base_resume_in_english_when_ai_fails(tmp_path, monkeypatch):
     assert not result["tailored"] and result["language"] == "en"
     assert "Experience" in [p.text for p in Document(result["path"]).paragraphs]
     assert resume.detect_job_language({}) == "pt"
+
+
+def test_tailoring_discards_invalid_indices_and_unsupported_numbers():
+    profile = {"name": "Ada", "headline": "Engineer", "summary": "Software", "skills": ["Python"], "positions": [{"description": "Built 3 systems"}]}
+    raw = {"language": "en", "headline": "10 years", "summary": "20 projects", "skills": ["python", "Rust"], "positions": [{"index": 0, "bullets": ["Built 3 systems", "Built 5 systems"]}, {"index": 0, "bullets": []}, {"index": 8, "bullets": []}]}
+    clean, warnings = resume.validate_tailoring(raw, profile)
+    assert clean["headline"] == "Engineer" and clean["summary"] == "Software"
+    assert clean["skills"] == ["Python"] and clean["positions"] == [{"index": 0, "bullets": ["Built 3 systems"]}]
+    assert len(warnings) == 6
+
+
+def test_resume_filename_is_safe(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    profile = {"name": "Ada / Test", "positions": [], "skills": [], "contact": {}}
+    result = resume.build_resume({"id": "li-5", "company": "Acme: test"}, profile, {}, tailor=False)
+    assert "/" not in result["filename"] and ":" not in result["filename"]
+
+
+def test_language_heuristic_uses_title_when_description_missing():
+    assert resume.detect_job_language({"title": "Senior Backend Developer"}) == "en"
+    assert resume.detect_job_language({"title": "Desenvolvedor de software"}) == "pt"

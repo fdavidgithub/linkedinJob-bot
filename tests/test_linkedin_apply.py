@@ -208,3 +208,90 @@ def test_manual_message_mentions_untailored_resume(monkeypatch, telegram, tmp_pa
     store.register(job, "pending_approval")
     assert source.LinkedInSource().deliver({"project_id": "li-15", "project": job, "proposal": {}})[0]
     assert "sem personalização" in telegram.last("sendMessage")["text"]
+
+
+def test_field_rules_select_saved_answer_and_optional_unknown():
+    fields = [{"idx": 1, "label": "First name", "type": "text", "required": True}, {"idx": 2, "label": "Availability", "type": "select", "required": True, "options": ["Now", "Later"]}, {"idx": 3, "label": "Other", "type": "text", "required": False}]
+    fills, questions, blockers = apply_form.plan(fields, {"first_name": "Ada"}, {"availability": "Later"})
+    assert [item["value"] for item in fills] == ["Ada", "Later"]
+    assert not questions and not blockers
+    fills, questions, blockers = apply_form.plan(fields, {"first_name": "Ada"}, {"availability": "Invalid"})
+    assert questions[0]["options"] == ["Now", "Later"]
+
+
+def test_captcha_blocks_before_form_is_filled(monkeypatch):
+    class Locator:
+        def count(self): return 1
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator()
+    class Context:
+        closed = False
+        def new_page(self): return Page()
+        def close(self): self.closed = True
+    context = Context()
+    class Browser:
+        def new_context(self): return context
+    assert apply_form.run_application(Browser(), "https://external.example", "/cv", {}, {}).status == "blocked"
+    assert context.closed
+
+
+def test_needs_answers_when_required_field_unknown(monkeypatch):
+    class Locator:
+        def count(self): return 0
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator()
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "open_form", lambda p: [{"idx": 0, "label": "Availability", "required": True, "type": "text"}])
+    outcome = apply_form.run_application(Browser(), "https://external.example", "/cv", {}, {})
+    assert outcome.status == "needs_answers" and outcome.questions[0]["label"] == "Availability"
+
+
+def test_delivery_channels(monkeypatch, tmp_path, telegram):
+    from bot.sources.linkedin import source, store
+    path = tmp_path / "cv.docx"
+    path.write_bytes(b"resume")
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "positions": []})
+    monkeypatch.setattr(source.resume, "build_resume", lambda *a, **k: {"path": str(path), "filename": path.name, "tailored": True})
+    sent = []
+    monkeypatch.setattr(source.email_sender, "send", lambda *a: (sent.append(a) or True, "sent"))
+    instance = source.LinkedInSource()
+    for job_id, url, settings, expected in [("li-manual", None, {}, "manual"), ("li-mail", None, {"apply_by_email": True}, "email"), ("li-auto", "https://company.example/form", {"auto_apply": True}, "queued")]:
+        job = {"id": job_id, "title": "Dev", "job_url": "https://linkedin.com/jobs/1", "emails": ["a@example.com"]}
+        store.register(job, "pending_approval")
+        monkeypatch.setattr(source.client, "fetch_application_url", lambda *a, url=url: (url, None))
+        instance._config = {"linkedin": {"application": settings}}
+        entry = {"project_id": job_id, "project": job, "proposal": {}}
+        assert instance.deliver(entry)[0]
+        assert entry["proposal"]["channel"] == expected
+        assert instance.delivered_outcome(entry) == {"manual": "manual", "email": "sent", "queued": "queued"}[expected]
+    assert sent and answers.get_item("li-auto")["status"] == "queued"
+
+
+def test_three_answer_rounds_then_manual(monkeypatch, tmp_path):
+    from bot.sources.linkedin import source, store
+    job = {"id": "li-round", "title": "Dev", "job_url": "https://linkedin.com/jobs/1"}
+    path = tmp_path / "resume.docx"
+    path.write_bytes(b"resume")
+    store.register(job, "applying")
+    answers.set_item(job["id"], {"status": "ready", "rounds": 3, "resume_path": str(path), "application_url": "https://company.example", "questions": [], "job": job})
+    monkeypatch.setattr(source.profile, "load_profile", lambda *a: {"name": "Ada", "contact": {}, "positions": []})
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "Extra", "options": [], "answer": None}]))
+    instance = source.LinkedInSource()
+    instance._browser = object()
+    instance.tick({})
+    assert store.get(job["id"])["status"] == "manual_pending"
+    assert answers.get_item(job["id"])["status"] == "manual"
+
+
+def test_field_classification_for_profile_facts():
+    cases = {"First name": "first_name", "Last name": "last_name", "Full name": "full_name", "Email": "email", "Telefone": "phone", "LinkedIn": "linkedin", "Cidade": "city", "Website": "website", "Cargo atual": "current_title", "Empresa atual": "current_company"}
+    for label, expected in cases.items():
+        assert apply_form.classify_field({"label": label}) == expected

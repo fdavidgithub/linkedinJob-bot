@@ -49,3 +49,40 @@ def test_retry_pending_and_approved(flow, telegram):
     telegram.push_callback("retry:fk-1")
     flow.poll()
     assert "sendo enviado" in telegram.last("answerCallbackQuery")["text"]
+
+
+def test_unknown_id_and_edit_field_are_acknowledged(flow, telegram):
+    telegram.push_callback("approve:missing")
+    telegram.push_callback("editf:z:fk-1")
+    flow.poll()
+    assert len(telegram.of("answerCallbackQuery")) == 2
+    assert approvals.get_pending("fk-1")["decision"] is None
+
+
+def test_edit_after_decision_is_refused(flow, telegram):
+    approvals.record_decision("fk-1", "approved")
+    telegram.push_callback("editf:v:fk-1")
+    flow.poll()
+    assert "decidido" in telegram.last("answerCallbackQuery")["text"]
+    assert approvals.get_pending("fk-1")["pending_edit"] is None
+
+
+def test_decision_during_edit_and_unrelated_reply(flow, telegram):
+    telegram.push_callback("editf:v:fk-1")
+    flow.poll()
+    prompt = approvals.get_pending("fk-1")["pending_edit"]["prompt_message_id"]
+    telegram.push_message("wrong", reply_to=prompt + 100)
+    flow.poll()
+    assert approvals.get_pending("fk-1")["proposal"]["valor"] == "a"
+    approvals.record_decision("fk-1", "approved")
+    telegram.push_message("new", reply_to=prompt)
+    flow.poll()
+    assert approvals.get_pending("fk-1")["proposal"]["valor"] == "a"
+
+
+def test_retry_failed_delivery_requeues_approval(flow, telegram):
+    approvals.record_decision("fk-1", "approved")
+    approvals.mark_failed("fk-1")
+    telegram.push_callback("retry:fk-1")
+    flow.poll()
+    assert approvals.get_pending("fk-1")["decision"] == "approved"

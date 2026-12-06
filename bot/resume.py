@@ -15,8 +15,8 @@ _LOCK = threading.RLock()
 _NUMBERS = re.compile(r"\d+[\d.,]*%?")
 
 
-_PT_WORDS = frozenset("a as ao aos da das de do dos e em para por que uma um com sua seu vaga equipe trabalho experiência desenvolvedor".split())
-_EN_WORDS = frozenset("a an and are as at by for from in is of on our the to we with you your engineer experience team work".split())
+_PT_WORDS = frozenset("a as ao aos da das de do dos e em para por que uma um com sua seu vaga equipe trabalho experiência desenvolvedor engenheiro remoto".split())
+_EN_WORDS = frozenset("a an and are as at by for from in is of on our the to we with you your engineer developer development hiring experience team work".split())
 
 
 def detect_job_language(job):
