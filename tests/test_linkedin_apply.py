@@ -500,3 +500,13 @@ def test_submit_stays_inside_the_filled_form():
     assert apply_form.submit(Page(), Form())
     assert Button.clicked
     assert not apply_form.submit(Page())  # no form and no named button: do not click arbitrary submit
+
+
+def test_salary_answers_are_not_persisted():
+    from bot.sources.linkedin.source import LinkedInSource
+    answers.set_item("li-s", {"status": "waiting_answers", "questions": [{"qid": "1", "label": "Pretensão salarial", "options": [], "answer": None}, {"qid": "2", "label": "Notice period", "options": [], "answer": None}]})
+    source = LinkedInSource()
+    assert source._answer_question("li-s", "1", "R$ 99.000")
+    assert source._answer_question("li-s", "2", "30 days")
+    assert answers.get_answers() == {"notice period": "30 days"}
+    assert answers.get_item("li-s")["questions"][0]["answer"] == "R$ 99.000"

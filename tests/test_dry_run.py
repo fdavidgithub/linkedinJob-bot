@@ -57,3 +57,11 @@ def test_simulation_generates_at_most_one_resume(monkeypatch, telegram, tmp_path
     source.LinkedInSource().simulate_cycle({"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}}, "resume": {"tailor": False}}, set(), True)
     assert len(telegram.of("sendDocument")) == 1
     assert "[DRY RUN]" in telegram.last("sendDocument")["caption"]
+
+
+def test_simulation_respects_max_per_cycle(monkeypatch, telegram):
+    jobs = [client.normalize_row({"id": f"li-{i}", "title": f"Dev{i}", "company": f"C{i}", "job_url": f"https://example.com/{i}"}, datetime.now(timezone.utc)) for i in range(4)]
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult(jobs, 0, 0, [], False, 1, 0))
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "skills": [], "positions": [], "contact": {}})
+    counts = source.LinkedInSource().simulate_cycle({"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}, "max_per_cycle": 2}}, set(), False)
+    assert counts["sent"] == 2 and len(telegram.of("sendMessage")) == 2

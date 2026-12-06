@@ -118,6 +118,8 @@ class LinkedInSource(JobSource):
         counts = {"seen": 0, "filtered": 0, "low_score": 0, "sent": 0}
         resume_sent = False
         for job in result.jobs:
+            if counts["sent"] >= section.get("max_per_cycle", 10):
+                break
             if job["id"] in seen or store.duplicate_reason(job, settings.dedupe_republished_days):
                 continue
             seen.add(job["id"])
@@ -293,7 +295,8 @@ class LinkedInSource(JobSource):
         if question is None or not value:
             return False
         question["answer"] = value
-        answers.save_answer(question["label"], value)
+        if apply_form.classify_field({"label": question["label"]}) != "salary_expectation":
+            answers.save_answer(question["label"], value)  # salary comes from the env per regime
         if all(q.get("answer") for q in item["questions"]):
             item["status"] = "ready"
         answers.set_item(job_id, item)
