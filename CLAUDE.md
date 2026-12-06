@@ -109,7 +109,7 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
   - `source.py` (`LinkedInSource`) — `run_cycle` respeita o intervalo persistido (`store.last_search`,
     backoff dobrando por bloqueio, até 8×); por vaga: duplicata (`store.duplicate_reason`) → `filter`
     → `ai_writer.evaluate_job` → `min_score` → `queue_for_approval` (teto `max_per_cycle`; vaga acima
-    do teto não é registrada, volta na próxima busca). `deliver` escolhe o canal (ver README, "Fluxo de
+    do teto não é registrada nem avaliada, volta na próxima busca; se o Telegram falhar depois da avaliação, a vaga fica `notify_failed` com a avaliação e o próximo ciclo reenvia sem chamar a IA). `deliver` escolhe o canal (ver README, "Fluxo de
     candidatura"): `lidone`-manual, fila de formulário (`answers.set_item`, `store.update_status(... "applying")`),
     e-mail (`email_sender.send`). `tick` processa uma candidatura por vez com `apply_form.run_application`
     (contexto de navegador novo, sem cookies); máx. 3 rodadas de perguntas, depois manual. Callbacks

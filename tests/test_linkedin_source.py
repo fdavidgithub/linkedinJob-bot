@@ -135,3 +135,42 @@ def test_search_failure_is_returned_without_exception(monkeypatch):
         raise OSError("connection failed")
     result = client.search(settings, scrape=fail, sleep=lambda _: None)
     assert result.jobs == [] and result.errors == ["connection failed"]
+
+
+def _cfg(tmp_path, **section):
+    (tmp_path / "Profile.csv").write_text("First Name,Last Name\nAda,Lovelace\n")
+    (tmp_path / "Positions.csv").write_text("Company Name,Title\nAcme,Dev\n")
+    return {"profile": {"linkedin_export": str(tmp_path)}, "linkedin": {"enabled": True, "search": {"keywords": ["x"]}, "monitoring": {"interval_minutes": 15}, **section}}
+
+
+def test_ai_is_called_once_when_telegram_fails_then_recovers(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import source as module
+    config = _cfg(tmp_path)
+    job = client.normalize_row({"id": "li-n", "title": "Dev", "company": "Acme", "job_url": "https://x/n"}, datetime.now(timezone.utc))
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([job], 0, 0, [], False, 1, 0))
+    calls = []
+    monkeypatch.setattr(module.ai_writer, "evaluate_job", lambda j, *a: calls.append(j["id"]) or {"score": 90, "summary": "ok", "strengths": [], "gaps": []})
+    source = LinkedInSource()
+    source.is_enabled(config)
+    telegram.down = True
+    source.run_cycle(config)
+    assert store.get("li-n")["status"] == "notify_failed"
+    telegram.down = False
+    source.run_cycle(config)
+    assert calls == ["li-n"]
+    assert store.get("li-n")["status"] == "pending_approval"
+    assert approvals.get_pending("li-n") is not None
+    assert "90/100" in telegram.last("sendMessage")["text"]
+
+
+def test_cap_is_checked_before_evaluating(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import source as module
+    config = _cfg(tmp_path, max_per_cycle=1)
+    jobs = [client.normalize_row({"id": f"li-c{i}", "title": f"Dev{i}", "company": f"C{i}", "job_url": f"https://x/c{i}"}, datetime.now(timezone.utc)) for i in range(3)]
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult(jobs, 0, 0, [], False, 1, 0))
+    calls = []
+    monkeypatch.setattr(module.ai_writer, "evaluate_job", lambda j, *a: calls.append(j["id"]) or {"score": 90, "summary": "ok", "strengths": [], "gaps": []})
+    source = LinkedInSource()
+    source.is_enabled(config)
+    source.run_cycle(config)
+    assert calls == ["li-c0"]

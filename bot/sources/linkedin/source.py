@@ -48,9 +48,25 @@ class LinkedInSource(JobSource):
             return False
         return True
 
+    def _requeue_notify_failed(self, section):
+        """Send again the jobs already evaluated whose Telegram message failed (no new AI call)."""
+        limit = section.get("max_per_cycle", 10)
+        queued = 0
+        for record in store.by_status("notify_failed"):
+            job = record.get("job")
+            if not job or queued >= limit:
+                continue
+            if self.queue_for_approval(job, {"evaluation": record.get("evaluation")}):
+                store.register(job, "pending_approval", extra={"evaluation": record.get("evaluation")})
+                queued += 1
+            else:
+                break
+        return queued
+
     def run_cycle(self, config):
         self._config = config
         settings = client.build_settings(config)
+        retried = self._requeue_notify_failed(config.get("linkedin") or {})
         state = store.last_search()
         now = datetime.now(timezone.utc)
         try:
@@ -68,7 +84,7 @@ class LinkedInSource(JobSource):
         person = profile.load_profile(config)
         section = config.get("linkedin") or {}
         evaluation_config = section.get("evaluation") or {}
-        counts = {"duplicates": 0, "filtered": 0, "low_score": 0, "queued": 0}
+        counts = {"duplicates": 0, "filtered": 0, "low_score": 0, "queued": retried}
         for job in result.jobs:
             if store.duplicate_reason(job, settings.dedupe_republished_days):
                 counts["duplicates"] += 1
@@ -78,16 +94,19 @@ class LinkedInSource(JobSource):
                 store.register(job, "filtered", reason)
                 counts["filtered"] += 1
                 continue
+            if counts["queued"] >= section.get("max_per_cycle", 10):
+                continue  # checked before the AI call; the job is not recorded and returns next search
             evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
             if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
                 store.register(job, "low_score", extra={"evaluation": evaluation})
                 counts["low_score"] += 1
                 continue
-            if counts["queued"] >= section.get("max_per_cycle", 10):
-                continue
             if self.queue_for_approval(job, {"evaluation": evaluation}):
                 store.register(job, "pending_approval", extra={"evaluation": evaluation})
                 counts["queued"] += 1
+            elif evaluation:
+                # Keep the paid evaluation: the next cycle re-sends without calling the AI again.
+                store.register(job, "notify_failed", extra={"evaluation": evaluation, "job": job})
         log.info("LinkedIn search queries=%d results=%d invalid=%d batch_duplicates=%d errors=%d duration=%.2fs counts=%s", result.queries, len(result.jobs), result.invalid, result.duplicates_in_batch, len(result.errors), result.duration_s, counts)
 
     def simulate_cycle(self, config, seen, with_resume):

@@ -57,6 +57,11 @@ def update_status(job_id, status, detail="", **extra):
         _save(DATA_PATH, data)
 
 
+def by_status(status):
+    with _LOCK:
+        return [item for item in _load(DATA_PATH).values() if item.get("status") == status]
+
+
 def duplicate_reason(job, days):
     with _LOCK:
         data = _load(DATA_PATH)
