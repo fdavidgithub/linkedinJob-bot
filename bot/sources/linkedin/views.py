@@ -35,3 +35,35 @@ def approval_text(job, evaluation, simulated=False):
 
 def approval_keyboard(job_id):
     return {"inline_keyboard": [[{"text": "✅ Tenho interesse", "callback_data": f"approve:{job_id}"}, {"text": "❌ Descartar", "callback_data": f"reject:{job_id}"}]]}
+
+
+def send_manual_application(job, resume_path, detail=""):
+    from pathlib import Path
+    from bot import telegram_api
+    try:
+        path = Path(resume_path)
+        document_id = telegram_api.send_document(path.name, path.read_bytes(), "Currículo para candidatura manual")
+    except OSError:
+        return False
+    if not document_id:
+        return False
+    text = f"{TAG} 📝 Currículo pronto — candidatura manual\n{esc(job.get('application_url') or job.get('job_url') or '')}"
+    if detail:
+        text += f"\n{esc(detail)}"
+    return bool(telegram_api.send_with_keyboard(text, telegram_api.single_button_keyboard("✅ Já me candidatei", f"lidone:{job['id']}")))
+
+
+def ask_question(job_id, question):
+    from bot import telegram_api
+    text = f"{TAG} Para a vaga {esc(job_id)}: {esc(question['label'])}"
+    options = question.get("options") or []
+    if options:
+        keyboard = {"inline_keyboard": [[{"text": str(option)[:64], "callback_data": f"liqa:{job_id}:{question['qid']}:{i}"}] for i, option in enumerate(options)]}
+    else:
+        keyboard = {"force_reply": True, "selective": True}
+    return telegram_api.send_with_keyboard(text, keyboard)
+
+
+def notify_failure(job_id, detail):
+    from bot import telegram_api
+    telegram_api.send_message(f"{TAG} ⚠️ Falha: {esc(detail)}", telegram_api.single_button_keyboard("🔄 Tentar de novo", f"retry:{job_id}"))

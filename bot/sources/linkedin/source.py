@@ -2,9 +2,9 @@
 import logging
 from datetime import datetime, timezone
 
-from bot import ai_writer, filter as job_filter, profile
-from bot.sources.base import JobSource
-from bot.sources.linkedin import client, store, views
+from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
+from bot.sources.base import CallbackRoute, JobSource
+from bot.sources.linkedin import answers, apply_form, client, store, views
 
 log = logging.getLogger(__name__)
 
@@ -88,10 +88,145 @@ class LinkedInSource(JobSource):
         return views.approval_text(project, proposal.get("evaluation")), views.approval_keyboard(project["id"])
 
     def deliver(self, entry):
-        return False, "Application delivery is not yet configured"
+        job = entry["project"]
+        proposal = entry["proposal"]
+        try:
+            person = profile.load_profile(self._config)
+            result = resume.build_resume(job, person, self._config, tailor=(self._config.get("resume") or {}).get("tailor", True))
+            proposal["resume_path"] = result["path"]
+            application_url, error = (None, None) if job.get("easy_apply") else client.fetch_application_url(job["job_url"])
+            job["application_url"] = application_url
+            app_config = ((self._config.get("linkedin") or {}).get("application") or {})
+            if application_url and app_config.get("auto_apply"):
+                proposal["channel"] = "queued"
+                answers.set_item(job["id"], {"status": "queued", "rounds": 0, "resume_path": result["path"], "application_url": application_url, "questions": [], "job": job})
+                store.update_status(job["id"], "applying")
+                return True, "Queued"
+            if not job.get("easy_apply") and not application_url and not error and app_config.get("apply_by_email") and job.get("emails"):
+                ok, detail = email_sender.send(job["emails"][0], job.get("title") or "Candidatura", app_config.get("email_texto") or "Olá, envio meu currículo em anexo.", result["path"])
+                if ok:
+                    proposal["channel"] = "email"
+                    store.update_status(job["id"], "email_sent")
+                return ok, detail
+            proposal["channel"] = "manual"
+            if views.send_manual_application(job, result["path"], error or ""):
+                store.update_status(job["id"], "manual_pending")
+                return True, "Manual application"
+            return False, "Could not deliver resume to Telegram"
+        except Exception as exc:
+            log.exception("Could not prepare application")
+            return False, str(exc)
+
+    def delivered_outcome(self, entry):
+        return {"manual": "manual", "queued": "queued"}.get(entry["proposal"].get("channel"), "sent")
 
     def on_delivered(self, entry, success, detail):
-        pass
+        if not success:
+            views.notify_failure(entry["project_id"], detail)
+
+    def _manual(self, job_id, item, reason):
+        job = item["job"]
+        job["application_url"] = item.get("application_url")
+        if views.send_manual_application(job, item["resume_path"], reason):
+            item["status"] = "manual"
+            answers.set_item(job_id, item)
+            store.update_status(job_id, "manual_pending")
+        else:
+            views.notify_failure(job_id, "Não foi possível enviar o currículo.")
+
+    def tick(self, config):
+        if self._browser is None:
+            return
+        for job_id, item in answers.get_queue().items():
+            if item.get("status") == "processing":
+                item["status"] = "submitted_unconfirmed"
+                answers.set_item(job_id, item)
+                store.update_status(job_id, "submitted_unconfirmed")
+                telegram_api.send_message(f"{views.TAG} ⚠️ Envio interrompido; confira no site antes de tentar novamente.")
+                break
+            if item.get("status") not in ("queued", "ready"):
+                continue
+            person = profile.load_profile(config)
+            contact = person.get("contact") or {}
+            names = (person.get("name") or "").split()
+            current = (person.get("positions") or [{}])[0]
+            facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
+            item["status"] = "processing"
+            answers.set_item(job_id, item)
+            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers())
+            if outcome.status in ("applied", "submitted_unconfirmed"):
+                item["status"] = outcome.status
+                answers.set_item(job_id, item)
+                store.update_status(job_id, outcome.status)
+                text = "✅ Candidatura enviada" if outcome.status == "applied" else "⚠️ Envio sem confirmação; confira no site."
+                telegram_api.send_message(f"{views.TAG} {text}")
+            elif outcome.status == "needs_answers":
+                item["rounds"] = item.get("rounds", 0) + 1
+                if item["rounds"] > 3:
+                    self._manual(job_id, item, "Limite de perguntas atingido.")
+                else:
+                    item["questions"] = outcome.questions
+                    item["status"] = "waiting_answers"
+                    for question in item["questions"]:
+                        question["message_id"] = views.ask_question(job_id, question)
+                    answers.set_item(job_id, item)
+                    store.update_status(job_id, "waiting_answers")
+            else:
+                self._manual(job_id, item, outcome.detail)
+            break
+
+    def _answer_question(self, job_id, qid, value):
+        item = answers.get_item(job_id)
+        if not item or item.get("status") != "waiting_answers":
+            return False
+        question = next((q for q in item["questions"] if q["qid"] == qid), None)
+        if question is None or not value:
+            return False
+        question["answer"] = value
+        answers.save_answer(question["label"], value)
+        if all(q.get("answer") for q in item["questions"]):
+            item["status"] = "ready"
+        answers.set_item(job_id, item)
+        return True
+
+    def _done(self, cb):
+        job_id, = cb.args
+        store.update_status(job_id, "applied_manually")
+        if cb.message.get("message_id"):
+            telegram_api.edit_reply_markup(cb.message["message_id"], telegram_api.static_label_keyboard("✅ Candidatura registrada"))
+        cb.answer("Candidatura registrada")
+
+    def _option(self, cb):
+        job_id, qid, option = cb.args
+        item = answers.get_item(job_id) or {}
+        question = next((q for q in item.get("questions", []) if q["qid"] == qid), None)
+        try:
+            value = question["options"][int(option)]
+            ok = self._answer_question(job_id, qid, value)
+        except (ValueError, IndexError, TypeError):
+            ok = False
+        cb.answer("Resposta registrada" if ok else "Resposta indisponível")
+
+    def _choose_manual(self, cb):
+        job_id, = cb.args
+        item = answers.get_item(job_id)
+        if item:
+            self._manual(job_id, item, "Candidatura manual solicitada.")
+        cb.answer()
+
+    def callback_routes(self):
+        return {"lidone": CallbackRoute(1, self._done), "liqa": CallbackRoute(3, self._option), "limanual": CallbackRoute(1, self._choose_manual)}
+
+    def handle_reply(self, message, config):
+        if str(message.get("chat", {}).get("id")) != str(telegram_api.chat_id()):
+            return False
+        reply = message.get("reply_to_message", {}).get("message_id")
+        for job_id, item in answers.get_queue().items():
+            if item.get("status") == "waiting_answers":
+                for question in item.get("questions", []):
+                    if reply and question.get("message_id") == reply and not question.get("options"):
+                        return self._answer_question(job_id, question["qid"], (message.get("text") or "").strip())
+        return False
 
     def on_rejected(self, entry):
         store.update_status(entry["project_id"], "rejected_by_user")

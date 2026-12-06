@@ -1,0 +1,90 @@
+from bot.sources.linkedin import apply_form, answers
+
+
+def test_plan_fills_known_and_asks_required_unknown():
+    fields = [{"idx": 1, "label": "Email", "type": "email", "required": True}, {"idx": 2, "label": "Why this role?", "type": "text", "required": True}, {"idx": 3, "label": "Resume", "type": "file", "required": True}]
+    fills, questions, blockers = apply_form.plan(fields, {"email": "ada@example.com", "resume": "/tmp/cv.docx"}, {})
+    assert len(fills) == 2 and len(questions) == 1 and not blockers
+    assert questions[0]["label"] == "Why this role?"
+
+
+def test_plan_blocks_unknown_required_file():
+    _, _, blockers = apply_form.plan([{"idx": 1, "label": "Portfolio", "type": "file", "required": True}], {}, {})
+    assert blockers
+
+
+def test_saved_answers_can_be_reused():
+    answers.save_answer("Your notice period?", "30 days")
+    assert answers.get_answers()[answers.normalize_label("Your notice period?")] == "30 days"
+
+
+def test_detects_password_and_captcha():
+    class Locator:
+        def __init__(self, count): self.value = count
+        def count(self): return self.value
+    class Page:
+        def locator(self, selector): return Locator(1 if "password" in selector else 0)
+    assert apply_form.detect_blockers(Page())
+
+
+def test_easy_apply_sends_resume_and_marks_manual(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import source, store
+    job = {"id": "li-1", "title": "Dev", "company": "Acme", "job_url": "https://linkedin.com/jobs/1", "easy_apply": True}
+    path = tmp_path / "resume.docx"
+    path.write_bytes(b"resume")
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "positions": []})
+    monkeypatch.setattr(source.resume, "build_resume", lambda *args, **kwargs: {"path": str(path), "filename": "resume.docx", "tailored": False})
+    instance = source.LinkedInSource()
+    instance._config = {}
+    store.register(job, "pending_approval")
+    entry = {"project_id": job["id"], "project": job, "proposal": {}}
+    assert instance.deliver(entry)[0] is True
+    assert entry["proposal"]["channel"] == "manual"
+    assert store.get(job["id"])["status"] == "manual_pending"
+    assert telegram.of("sendDocument") and "candidatura manual" in telegram.last("sendMessage")["text"].lower()
+
+
+def test_tick_retries_after_answer(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import source, store
+    job = {"id": "li-7", "title": "Dev", "job_url": "https://example.com"}
+    store.register(job, "applying")
+    path = tmp_path / "cv.docx"
+    path.write_bytes(b"resume")
+    answers.set_item("li-7", {"status": "queued", "rounds": 0, "resume_path": str(path), "application_url": "https://example.com", "questions": [], "job": job})
+    instance = source.LinkedInSource()
+    instance._browser = object()
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "contact": {}, "positions": []})
+    outcomes = iter([apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "Notice", "options": [], "answer": None}]), apply_form.Outcome("applied")])
+    monkeypatch.setattr(apply_form, "run_application", lambda *a: next(outcomes))
+    instance.tick({})
+    question = answers.get_item("li-7")["questions"][0]
+    assert answers.get_item("li-7")["status"] == "waiting_answers"
+    assert instance.handle_reply({"chat": {"id": 4242}, "text": "30 days", "reply_to_message": {"message_id": question["message_id"]}}, {})
+    assert answers.get_item("li-7")["status"] == "ready"
+    instance.tick({})
+    assert store.get("li-7")["status"] == "applied"
+
+
+def test_run_application_confirmation_and_dry_run(monkeypatch):
+    class Locator:
+        def __init__(self, text=""): self.text = text
+        def count(self): return 0
+        def inner_text(self): return self.text
+    class Page:
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator("thank you for applying" if selector == "body" else "")
+        def get_by_role(self, *a, **k): return Locator()
+        def wait_for_timeout(self, *a): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    clicked = []
+    monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
+    monkeypatch.setattr(apply_form, "fill", lambda *args: None)
+    monkeypatch.setattr(apply_form, "submit", lambda page: clicked.append(True) or True)
+    assert apply_form.run_application(Browser(), "https://example.com", "/cv", {"email": "a@x"}, {}).status == "applied"
+    clicked.clear()
+    assert apply_form.run_application(Browser(), "https://example.com", "/cv", {"email": "a@x"}, {}, dry_run=True).status == "submitted_unconfirmed"
+    assert not clicked

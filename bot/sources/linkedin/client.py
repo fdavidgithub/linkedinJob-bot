@@ -233,6 +233,11 @@ def fetch_application_url(job_url, http_get=requests.get) -> tuple[str | None, s
         if not link:
             link = "".join(str(x) for x in element.contents).strip(" -\n")
         url = parse_qs(urlsplit(link).query).get("url", [None])[0]
+        if url:
+            parsed = urlsplit(url)
+            host = (parsed.hostname or "").lower()
+            if parsed.scheme not in ("http", "https") or not host or host == "linkedin.com" or host.endswith(".linkedin.com"):
+                return None, "Invalid external application URL"
         return url, None
     except Exception as exc:
         return None, str(exc)

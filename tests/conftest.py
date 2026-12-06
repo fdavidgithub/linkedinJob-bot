@@ -29,7 +29,7 @@ logger_setup.get_logger = logging.getLogger
 
 from bot import approvals, email_sender, main, resume, telegram_api
 from bot.sources import registry
-from bot.sources.linkedin import store
+from bot.sources.linkedin import answers, store
 from bot.telegram_dispatcher import TelegramDispatcher
 
 EMAIL_MANUAL = registry.source_of({"source": "email_manual"})
@@ -148,7 +148,9 @@ def _data_paths():
             (telegram_api, "_OFFSET_PATH", "telegram_offset.json"),
             (resume, "RESUMES_DIR", "resumes"),
             (store, "DATA_PATH", "linkedin_jobs.json"),
-            (store, "STATE_PATH", "linkedin_state.json")]
+            (store, "STATE_PATH", "linkedin_state.json"),
+            (answers, "ANSWERS_PATH", "linkedin_answers.json"),
+            (answers, "APPLY_PATH", "linkedin_apply.json")]
 
 
 @pytest.fixture
