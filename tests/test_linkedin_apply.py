@@ -101,3 +101,23 @@ def test_external_redirect_to_linkedin_is_never_automated():
         def new_context(self): return Context()
     outcome = apply_form.run_application(Browser(), "https://external.example/apply", "/cv.docx", {}, {})
     assert outcome.status == "blocked"
+
+
+def test_redirect_after_open_form_is_blocked_before_filling(monkeypatch):
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+    page = Page()
+    class Context:
+        def new_page(self): return page
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "detect_blockers", lambda p: None)
+    def open_form(p):
+        p.url = "https://www.linkedin.com/jobs/view/123"
+        return [{"idx": 1, "label": "Email", "type": "email", "required": True}]
+    monkeypatch.setattr(apply_form, "open_form", open_form)
+    monkeypatch.setattr(apply_form, "fill", lambda *a: (_ for _ in ()).throw(AssertionError("unsafe fill")))
+    outcome = apply_form.run_application(Browser(), "https://external.example", "/cv.docx", {"email": "a@b"}, {})
+    assert outcome.status == "blocked"

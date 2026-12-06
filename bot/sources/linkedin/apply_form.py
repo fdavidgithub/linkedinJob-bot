@@ -184,6 +184,12 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
             if blocker:
                 return Outcome("blocked", blocker)
             fields = open_form(page)
+            host = (urlsplit(getattr(page, "url", url)).hostname or "").lower()
+            if host == "linkedin.com" or host.endswith(".linkedin.com"):
+                return Outcome("blocked", "LinkedIn applications must be completed manually")
+            blocker = detect_blockers(page)
+            if blocker:
+                return Outcome("blocked", blocker)
             if not fields:
                 return Outcome("blocked", "Application form not found")
             fills, questions, blockers = plan(fields, facts, answers, job=job, salaries=salaries)
