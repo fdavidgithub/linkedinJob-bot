@@ -48,7 +48,7 @@ o que é comum do LinkedIn para `bot/sources/jobboard/`.
 
 - Worktree: `/mnt/storage/git/linkedinJob-bot/.worktrees/feat-multi-source-job-search`
 - Branch: `feat/multi-source-job-search` (já checada; não crie outra nem troque de branch).
-- PR: #PR_NUMBER (base `develop`, repositório `fdavidgithub/linkedinJob-bot`).
+- PR: #2 (base `develop`, repositório `fdavidgithub/linkedinJob-bot`).
 - Trailer da PR (manter sem alteração; pertence a quem planejou):
 
   ```text
