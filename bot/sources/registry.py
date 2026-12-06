@@ -3,8 +3,9 @@ from bot.sources.base import JobSource
 from bot.sources.email_manual.source import EmailManualSource
 from bot.sources.linkedin.source import LinkedInSource
 from bot.sources.indeed.source import IndeedSource
+from bot.sources.glassdoor.source import GlassdoorSource
 
-ALL_SOURCES: list[JobSource] = [LinkedInSource(), IndeedSource(), EmailManualSource()]
+ALL_SOURCES: list[JobSource] = [LinkedInSource(), IndeedSource(), GlassdoorSource(), EmailManualSource()]
 _BY_NAME = {source.name: source for source in ALL_SOURCES}
 
 

@@ -88,6 +88,44 @@ indeed:
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 
+# Busca de vagas no Glassdoor.
+glassdoor:
+  enabled: false
+  search:
+    keywords: ["Desenvolvedor Python"]
+    locations: ["Brasil"]
+    distance: null
+    results_wanted: 25
+    hours_old: 24
+    easy_apply_only: false
+    detect_easy_apply: false
+    company_ids: []
+    country: brazil
+  monitoring:
+    interval_minutes: 60
+    dedupe_republished_days: 30
+  filters:
+    max_age_hours: 48
+    require_all: []
+    require_any: []
+    exclude_keywords: []
+    exclude_companies: []
+    remote_only: false
+    accept_unknown_workplace: true
+    workplace_types: []
+    employment_types: []
+    seniority: []
+    min_salary: null
+    min_salary_currency: BRL
+  evaluation:
+    enabled: true
+    min_score: 60
+  max_per_cycle: 10
+  application:
+    auto_apply: false
+    apply_by_email: false
+    email_texto: "Olá, envio meu currículo em anexo para consideração."
+
 resume:
   tailor: true
 

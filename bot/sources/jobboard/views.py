@@ -19,7 +19,7 @@ def salary_text(job):
     if low is None and high is None:
         return "não informado"
     values = " – ".join(f"{value:,.2f}" for value in (low, high) if value is not None)
-    return f"{job.get('currency') or ''} {values} {job.get('salary_interval') or ''}".strip()
+    return f"{job.get('currency') or ''} {values} {job.get('salary_interval') or ''}".strip() + (" (estimativa do Glassdoor)" if job.get("salary_estimated") else "")
 
 
 def approval_text(job, evaluation, simulated=False, tag=TAG, source_name="LinkedIn"):

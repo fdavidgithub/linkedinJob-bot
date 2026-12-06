@@ -154,7 +154,7 @@ def normalize_row(row: dict, now: datetime, id_prefix="li-") -> dict | None:
             "company": string("company"), "location": location, "description": description,
             "workplace_type": "remote" if _clean(row.get("is_remote")) is True else detect_workplace(title, location, description), "employment_type": string("job_type"),
             "seniority": string("job_level"), "salary_min": amount("min_amount"), "salary_max": amount("max_amount"),
-            "currency": string("currency"), "salary_interval": string("interval"), "published_at": published,
+            "salary_estimated": string("salary_source") == "estimated", "currency": string("currency"), "salary_interval": string("interval"), "published_at": published,
             "discovered_at": now.isoformat(), "job_url": url, "application_url": None, "easy_apply": None,
             "emails": [x.strip() for x in emails.split(",") if x.strip()], "job_url_direct": string("job_url_direct"), "company_url": string("company_url"),
             "job_function": string("job_function"), "company_industry": string("company_industry")}

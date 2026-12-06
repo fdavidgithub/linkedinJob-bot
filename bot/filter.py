@@ -47,6 +47,6 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     salary = job.get("salary_max") or job.get("salary_min")
     if salary is not None:
         salary *= _MONTHLY_FACTOR.get(str(job.get("salary_interval") or "").casefold(), 1)
-    if minimum is not None and salary is not None and currency and str(currency).casefold() == str(job.get("currency") or "").casefold() and salary < minimum:
+    if not job.get("salary_estimated") and minimum is not None and salary is not None and currency and str(currency).casefold() == str(job.get("currency") or "").casefold() and salary < minimum:
         return False, "salário abaixo do mínimo"
     return True, ""
