@@ -15,6 +15,19 @@ _LOCK = threading.RLock()
 _NUMBERS = re.compile(r"\d+[\d.,]*%?")
 
 
+_PT_WORDS = frozenset("a as ao aos da das de do dos e em para por que uma um com sua seu vaga equipe trabalho experiência desenvolvedor".split())
+_EN_WORDS = frozenset("a an and are as at by for from in is of on our the to we with you your engineer experience team work".split())
+
+
+def detect_job_language(job):
+    """Choose a language from common words; ambiguous postings default to Portuguese."""
+    text = " ".join(str(job.get(key) or "") for key in ("title", "description")).casefold()
+    words = re.findall(r"[^\W\d_]+", text, re.UNICODE)
+    pt = sum(word in _PT_WORDS for word in words)
+    en = sum(word in _EN_WORDS for word in words)
+    return "en" if en > pt else "pt"
+
+
 def validate_tailoring(raw, profile):
     warnings = []
     clean = dict(raw)
@@ -102,7 +115,7 @@ def _build_resume(job, profile, config, tailor):
     if raw:
         content, warnings = validate_tailoring(raw, profile)
     else:
-        content = {"language": "pt", "headline": profile.get("headline", ""), "summary": profile.get("summary", ""), "skills": profile.get("skills", []), "positions": [{"index": i, "bullets": [p.get("description", "")] if p.get("description") else []} for i, p in enumerate(profile.get("positions", []))]}
+        content = {"language": detect_job_language(job), "headline": profile.get("headline", ""), "summary": profile.get("summary", ""), "skills": profile.get("skills", []), "positions": [{"index": i, "bullets": [p.get("description", "")] if p.get("description") else []} for i, p in enumerate(profile.get("positions", []))]}
         warnings = ["Tailoring unavailable"] if tailor else []
     content["_tailored"], content["_warnings"] = bool(raw), warnings
     render_docx(content, profile, str(path))

@@ -33,3 +33,29 @@ def test_document_is_published_atomically(tmp_path, monkeypatch):
     monkeypatch.setattr(resume.os, "replace", replace)
     result = resume.build_resume({"id": "li-99"}, {"name": "Ada", "positions": [], "skills": [], "contact": {}}, {}, tailor=False)
     assert operations and operations[0][0].endswith(".tmp") and operations[0][1] == result["path"]
+
+
+def test_base_resume_language_follows_job_without_ai(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}}
+    cases = [
+        ({"id": "li-en", "title": "Software engineer", "description": "We are looking for an engineer to work with our team and build software"}, False, "en", {"Summary", "Skills", "Experience"}),
+        ({"id": "li-pt", "title": "Desenvolvedor de software", "description": "Estamos buscando uma pessoa para trabalhar com a equipe e desenvolver aplicações"}, True, "pt", {"Resumo", "Habilidades", "Experiência"}),
+    ]
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: None)
+    for job, tailor, language, expected in cases:
+        result = resume.build_resume(job, profile, {}, tailor=tailor)
+        headings = {p.text for p in Document(result["path"]).paragraphs}
+        assert result["language"] == language
+        assert expected <= headings
+
+
+def test_base_resume_in_english_when_ai_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: None)
+    profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}}
+    job = {"id": "li-en-fail", "title": "Engineer", "description": "We are looking for engineers to work with our team"}
+    result = resume.build_resume(job, profile, {}, tailor=True)
+    assert not result["tailored"] and result["language"] == "en"
+    assert "Experience" in [p.text for p in Document(result["path"]).paragraphs]
+    assert resume.detect_job_language({}) == "pt"
