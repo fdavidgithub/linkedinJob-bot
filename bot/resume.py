@@ -108,9 +108,13 @@ def _build_resume(job, profile, config, tailor):
     if path.exists():
         try:
             metadata = json.loads(Document(str(path)).core_properties.comments)
-        except (ValueError, TypeError):
-            metadata = {"tailored": False, "warnings": [], "language": "pt"}
-        return {"path": str(path), "filename": filename, **metadata}
+            if not isinstance(metadata, dict):
+                raise ValueError("invalid metadata")
+        except Exception:
+            metadata = None  # unreadable or corrupt cache: regenerate
+        # An untailored cache is only reusable when tailoring is off.
+        if metadata is not None and (metadata.get("tailored") or not tailor):
+            return {"path": str(path), "filename": filename, "tailored": False, "warnings": [], "language": "pt", **metadata}
     raw = ai_writer.tailor_resume(job, profile_text(profile), config) if tailor else None
     if raw:
         content, warnings = validate_tailoring(raw, profile)

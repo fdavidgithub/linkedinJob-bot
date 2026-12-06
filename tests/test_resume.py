@@ -20,7 +20,32 @@ def test_reuse_keeps_fallback_status(tmp_path, monkeypatch):
     job = {"id": "li-3", "company": "Acme"}
     assert not resume.build_resume(job, profile, {})["tailored"]
     monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: (_ for _ in ()).throw(AssertionError("called twice")))
+    assert not resume.build_resume(job, profile, {}, tailor=False)["tailored"]
+
+
+def test_untailored_cache_is_regenerated_when_tailoring_is_enabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    profile = {"name": "Ada", "positions": [], "skills": ["Python"], "contact": {}}
+    job = {"id": "li-4", "company": "Acme"}
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: None)
     assert not resume.build_resume(job, profile, {})["tailored"]
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: {"language": "en", "headline": "x", "summary": "y", "skills": ["Python"], "positions": []})
+    assert resume.build_resume(job, profile, {})["tailored"]
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: (_ for _ in ()).throw(AssertionError("called twice")))
+    assert resume.build_resume(job, profile, {})["tailored"]
+
+
+def test_corrupt_cached_resume_is_regenerated(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: None)
+    profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}}
+    job = {"id": "li-6", "company": "Acme"}
+    first = resume.build_resume(job, profile, {}, tailor=False)
+    open(first["path"], "wb").write(b"not a docx")
+    again = resume.build_resume(job, profile, {}, tailor=False)
+    assert again["path"] == first["path"]
+    from docx import Document
+    Document(again["path"])
 
 
 def test_document_is_published_atomically(tmp_path, monkeypatch):
