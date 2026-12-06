@@ -2,7 +2,7 @@
 
 ## Visão Geral
 
-Job Monitor Bot: monitor de vagas do LinkedIn com aprovação pelo Telegram e candidatura assistida.
+Job Monitor Bot: monitor de vagas (LinkedIn, Indeed, Glassdoor e Gupy) com aprovação pelo Telegram e candidatura assistida.
 Um processo Python de longa duração, sem banco de dados, implantado em Docker numa VPS. Ver
 `architecture.md` para o desenho e `README.md` para o uso.
 
@@ -35,7 +35,8 @@ Um processo Python de longa duração, sem banco de dados, implantado em Docker 
 
 | Serviço | Uso | Como é acessado |
 | ------- | --- | --------------- |
-| LinkedIn | Busca de vagas (dados públicos) e leitura da página pública da vaga (link de candidatura externa) | JobSpy (`python-jobspy`) e `requests` |
+| LinkedIn, Indeed e Glassdoor | Busca de vagas (dados públicos) e, no LinkedIn, leitura da página pública da vaga (link de candidatura externa) | JobSpy (`python-jobspy`) e `requests` |
+| Gupy | Busca de vagas na página pública `portal.gupy.io/job-search` (sem login, não é API oficial) | `requests` e `beautifulsoup4` (`bot/sources/gupy/client.py`) |
 | Telegram Bot API | Pedidos de aprovação, respostas, teclados e documentos | HTTP direto (`bot/telegram_api.py`), só `getUpdates` com `timeout=0` |
 | Google Gemini | Avaliação da vaga, personalização do currículo e perguntas de formulário | `google-genai` (padrão: `gemini-3.6-flash`) |
 | Anthropic | Mesma função do Gemini, provedor alternativo | `anthropic` (padrão: `claude-sonnet-5`) |
@@ -50,14 +51,14 @@ Um processo Python de longa duração, sem banco de dados, implantado em Docker 
 
 Fixadas em `requirements.txt`:
 
-- `playwright==1.47.0`: navegador do formulário externo (só abre se `application.auto_apply` estiver ligado).
-- `python-jobspy==1.5.0`: busca de vagas no LinkedIn. Traz `pandas`, `pydantic`, `curl_cffi`, `markdownify`,
+- `playwright==1.47.0`: navegador do formulário externo (só abre se `application.auto_apply` estiver ligado em LinkedIn ou Indeed).
+- `python-jobspy==1.5.0`: busca de vagas no LinkedIn, Indeed e Glassdoor. Traz `pandas`, `pydantic`, `curl_cffi`, `markdownify`,
   `beautifulsoup4` e `requests` como dependências transitivas.
 - `pyyaml==6.0.2`: leitura do `config.yaml`.
 - `python-dotenv==1.0.1`: leitura do `.env`.
 - `anthropic==0.40.0`: provedor de IA Anthropic.
 - `google-genai==2.23.0`: provedor de IA Gemini.
-- `requests==2.34.2`: chamadas HTTP (Telegram e leitura da página da vaga).
+- `requests==2.34.2`: chamadas HTTP (Telegram, leitura da página da vaga no LinkedIn e busca na página pública da Gupy).
 - `beautifulsoup4==4.12.3`: leitura da página pública da vaga (`applyUrl`) e do formulário.
 - `python-docx==1.2.0`: geração do currículo `.docx`.
 

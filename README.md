@@ -1,8 +1,8 @@
 # Job Monitor Bot
 
-Bot em Python que pesquisa vagas de emprego no **LinkedIn** periodicamente, descarta as que
-não combinam com o seu perfil, avalia cada vaga com IA (nota de compatibilidade) e manda as
-boas pro **Telegram**. Nada é candidatado sem o seu "✅ Tenho interesse": ao aprovar, o bot
+Bot em Python que pesquisa vagas de emprego no **LinkedIn**, no **Indeed**, no **Glassdoor** e na
+**Gupy** periodicamente, descarta as que não combinam com o seu perfil, avalia cada vaga com IA
+(nota de compatibilidade) e manda as boas pro **Telegram**. Nada é candidatado sem o seu "✅ Tenho interesse": ao aprovar, o bot
 gera um currículo `.docx` alinhado à descrição da vaga e encaminha a candidatura pelo canal
 adequado (ver [Fluxo de candidatura](#fluxo-de-candidatura)).
 
@@ -16,21 +16,64 @@ nem envia nada.
 
 ## O que faz
 
-1. **Pesquisa** vagas no LinkedIn com a biblioteca [JobSpy](https://github.com/Bunsly/JobSpy)
-   (`python-jobspy==1.5.0`) — a busca não abre navegador.
+1. **Pesquisa** vagas em cada fonte ligada no `config.yaml` (LinkedIn, Indeed e Glassdoor pela
+   biblioteca [JobSpy](https://github.com/Bunsly/JobSpy), `python-jobspy==1.5.0`; Gupy pela página
+   pública de busca). A busca não abre navegador.
 2. **Normaliza e deduplica**: a mesma vaga não entra duas vezes (mesmo id, mesmo link ou mesma
-   empresa+cargo vista nos últimos `dedupe_republished_days` dias).
+   empresa+cargo vista nos últimos `dedupe_republished_days` dias). A mesma empresa+cargo vista
+   por **outra fonte** nesse período também é descartada (motivo `duplicate:<fonte>`), para você
+   não receber a mesma vaga duas vezes.
 3. **Filtra** por regras do seu `config.yaml` (idade da vaga, palavras, empresas, modalidade,
    contratação, senioridade, salário mínimo). Sem IA nesta etapa.
 4. **Avalia** cada vaga que passou com a IA (nota de 0 a 100, pontos fortes e lacunas) contra o
    seu perfil. Vaga abaixo de `evaluation.min_score` é registrada e não vai pro Telegram.
-5. **Manda pro Telegram** com a tag `[LinkedIn]`, a nota e a descrição, com botões
-   "✅ Tenho interesse" e "❌ Descartar".
+5. **Manda pro Telegram** com a tag da fonte (`[LinkedIn]`, `[Indeed]`, `[Glassdoor]` ou `[Gupy]`),
+   a nota e a descrição, com botões "✅ Tenho interesse" e "❌ Descartar".
 6. **Candidata** (só depois do seu clique) pelo canal adequado à vaga.
 
 Também existe a fonte **E-mail manual**: você escreve no chat do bot
 `Nome, Assunto, email@empresa.com` (ex: `Roberta, Vaga Front End Sr., roberta@empresa.com.br`)
-e o bot manda uma prévia com "✅ Enviar" / "❌ Cancelar". Nada sai sem o clique.
+e o bot manda uma prévia com "✅ Enviar" / "❌ Cancelar". Nada sai sem o clique. Ela não pesquisa
+vagas.
+
+## Fontes de vagas
+
+Cada fonte é ligada ou desligada pelo `enabled` da sua seção no `config.yaml`. Todas passam pelas
+mesmas etapas (deduplicação, filtros, avaliação por IA, aprovação no Telegram); o que muda é como
+a busca é feita e como a candidatura é feita.
+
+| Fonte | Como busca | Seção no `config.yaml` | Tag no Telegram | Candidatura |
+| ----- | ---------- | ---------------------- | --------------- | ----------- |
+| LinkedIn | JobSpy (`site_name=linkedin`) | `linkedin` | `[LinkedIn]` | Pela [tabela de candidatura](#fluxo-de-candidatura) |
+| Indeed | JobSpy (`site_name=indeed`, `country_indeed`) | `indeed` | `[Indeed]` | Link externo: mesmo fluxo do LinkedIn. "Candidatura simplificada" (sem link externo): manual |
+| Glassdoor | JobSpy (`site_name=glassdoor`, `country_indeed`) | `glassdoor` | `[Glassdoor]` | Sempre manual |
+| Gupy | Página pública de busca `portal.gupy.io/job-search` (sem JobSpy e sem login) | `gupy` | `[Gupy]` | Sempre manual |
+
+- **Indeed:** o link externo vem direto da busca (só quando não é do próprio Indeed); o bot não
+  lê a página da vaga, como faz no LinkedIn. Com `apply_by_email: true` e e-mail na vaga, a
+  candidatura é por e-mail, como no LinkedIn.
+- **Glassdoor:** o salário que o Glassdoor **estima** (sem a vaga informar) aparece na mensagem
+  como "(estimativa do Glassdoor)" e não é usado no filtro `min_salary`. Os campos
+  `easy_apply_only` e `detect_easy_apply` não se aplicam (ficam desligados). Local que o Glassdoor
+  não reconhece vira erro da busca, sem bloquear a fonte.
+- **Gupy:** consulta a página pública de busca da Gupy, que não é uma API oficial e pode mudar.
+  Usa o User-Agent padrão do `requests`, sem login. Tem as limitações abaixo.
+  - Só a **primeira página** de cada termo, com até 12 vagas. Para ver mais vagas, adicione
+    termos em `search.keywords`.
+  - Descartadas sem registro: vaga de **banco de talentos** (a não ser com
+    `search.include_talent_pool: true`) e vaga com **prazo de candidatura vencido**.
+  - `filters.locations`: a vaga passa se um dos trechos da lista (sem acento e sem diferença de
+    maiúsculas) aparecer em "cidade, estado". Vaga **remota sempre passa**. Se a lista não está
+    vazia, vaga sem local informado não passa.
+  - Só a Gupy informa a modalidade **presencial** (`onsite`) e o regime CLT/PJ (pelo tipo da vaga).
+  - Se a página mudar de formato, o erro é registrado e aparece no log (que vai para o Telegram).
+
+**Modalidade:** `remote` vem do JobSpy (`is_remote`) ou do texto da vaga; `hybrid` só pelo texto.
+Em `filters.workplace_types`, vaga com modalidade desconhecida passa se `accept_unknown_workplace`
+for `true`. Os filtros são os mesmos para todas as fontes.
+
+**Bloqueio por fonte:** se a busca de uma fonte for bloqueada (403/429), só essa fonte espera mais
+antes da próxima tentativa; as outras seguem no mesmo ciclo.
 
 ## Perfil e currículo
 
@@ -47,8 +90,8 @@ ordem, as habilidades e reescreve os bullets para a vaga, mas não pode inventar
 
 Arquivos lidos do export:
 
-- **Obrigatórios:** `Profile.csv` e `Positions.csv`. Sem eles, a fonte LinkedIn não inicia
-  (aviso no Telegram) e as outras fontes seguem.
+- **Obrigatórios:** `Profile.csv` e `Positions.csv`. Sem eles, as fontes de vagas (LinkedIn, Indeed,
+  Glassdoor e Gupy) não iniciam (aviso no Telegram).
 - **Opcionais:** `Skills.csv`, `Education.csv`, `Languages.csv`, `Certifications.csv`,
   `Projects.csv`, `Email Addresses.csv` e `PhoneNumbers.csv` (ou `Phone Numbers.csv`).
 
@@ -58,7 +101,8 @@ export — útil pro contato que aparece no currículo.
 
 ### Currículo por vaga
 
-Quando você aprova uma vaga, o bot gera `data/linkedin/resumes/<id>/<Nome> - <Empresa>.docx`:
+Quando você aprova uma vaga, o bot gera `data/linkedin/resumes/<id>/<Nome> - <Empresa>.docx`
+(a pasta é a mesma para todas as fontes):
 
 - idioma do currículo = idioma da vaga (pt ou en), com títulos de seção traduzidos;
 - habilidade fora do perfil é descartada; cargo com índice inexistente é descartado;
@@ -70,12 +114,14 @@ conforme o canal da vaga.
 
 ## Fluxo de candidatura
 
-Depois do "✅ Tenho interesse", o canal depende da vaga:
+Depois do "✅ Tenho interesse", o canal depende da fonte e da vaga. A tabela abaixo é a do LinkedIn;
+o Indeed segue a mesma tabela (a linha "Candidatura simplificada" é o Indeed Apply). Glassdoor e Gupy
+são sempre manuais (ver [Fontes de vagas](#fontes-de-vagas)).
 
-| Situação da vaga | Canal | O que acontece |
-| ---------------- | ----- | -------------- |
+| Situação da vaga (LinkedIn) | Canal | O que acontece |
+| --------------------------- | ----- | -------------- |
 | Candidatura simplificada (Easy Apply) | **Manual** | O bot manda o `.docx` + link pelo Telegram, com o botão "✅ Já me candidatei". Você aplica no LinkedIn. |
-| Link de candidatura externo e `application.auto_apply: true` | **Formulário automático** | O bot preenche o formulário da empresa (num navegador limpo, sem cookies do LinkedIn), anexa o currículo e envia. |
+| Link de candidatura externo e `application.auto_apply: true` | **Formulário automático** | O bot preenche o formulário da empresa (num navegador limpo, sem cookies), anexa o currículo e envia. |
 | Sem link externo, `application.apply_by_email: true` e a vaga tem e-mail | **E-mail** | Envia por SMTP com o currículo anexo. |
 | Qualquer outro caso (inclusive erro ao ler o link) | **Manual** | Mesmo fluxo do Easy Apply, com o motivo na mensagem. |
 
@@ -86,7 +132,7 @@ No **formulário automático**:
 - campo que o bot não sabe responder vira pergunta no Telegram (botões para seleção, ou resposta
   por reply para texto livre; com mais de 20 opções a pergunta vira texto livre listando as
   primeiras 30 e aceita a opção digitada, sem diferenciar maiúsculas). A resposta fica salva em `data/linkedin_answers.json` e é
-  reaproveitada em outras vagas. São no máximo 3 rodadas de perguntas; depois disso, a vaga
+  reaproveitada em outras vagas, de qualquer fonte que use formulário. São no máximo 3 rodadas de perguntas; depois disso, a vaga
   cai no fluxo manual;
 - CAPTCHA, tela de login/senha, criação de conta, upload que não seja o currículo ou formulário
   não encontrado → bloqueado, cai no fluxo manual com o motivo;
@@ -147,8 +193,9 @@ O `config.yaml` (fora do git) tem estas seções:
 - **`ai`**: `provider` (`gemini` ou `anthropic`) e `model`. Sem a seção, usa `proposal.ia_provider`
   / `proposal.ia_model` (compatibilidade).
 - **`profile`**: `linkedin_export` (pasta ou `.zip`), `linkedin_url` e `contact`.
-- **`linkedin`**:
-  - `enabled`;
+- **`linkedin`**, **`indeed`**, **`glassdoor`** e **`gupy`**: cada fonte tem `enabled` (default
+  `false` no `config.example.yaml`). Abaixo, a seção `linkedin`; as diferenças das outras estão
+  depois da lista.
   - `search`: `keywords` e `locations` (o bot pesquisa o produto das duas listas), `distance`,
     `results_wanted`, `hours_old`, `easy_apply_only`, `detect_easy_apply` (faz uma busca extra
     só pra descobrir quais vagas são Easy Apply), `company_ids` e `country` (vai em
@@ -163,13 +210,38 @@ O `config.yaml` (fora do git) tem estas seções:
   - `max_per_cycle`: quantas vagas viram pedido de aprovação por varredura. As que passam do
     limite não são registradas, então aparecem de novo na próxima busca;
   - `application`: `auto_apply`, `apply_by_email` e `email_texto`.
+- **`indeed`** e **`glassdoor`**: mesmo formato de `linkedin` (`search`, `monitoring`, `filters`,
+  `evaluation`, `max_per_cycle`, `application`; veja `config.example.yaml`). `search.country`
+  (default `brazil`) vai em `country_indeed`. No Glassdoor, `search.easy_apply_only` e
+  `search.detect_easy_apply` ficam desligados, e `application` não tem efeito (candidatura
+  sempre manual). No Indeed, `application` funciona como no LinkedIn.
+- **`gupy`**: `search` (`keywords`, a lista de termos; `include_talent_pool`, default `false`),
+  `monitoring`, `filters` (os mesmos do LinkedIn, mais `locations`), `evaluation` e
+  `max_per_cycle`. Não tem `application`: a candidatura é sempre manual.
 - **`resume`**: `tailor` (liga/desliga a personalização por IA).
 - **`email_manual`**: `texto` (aceita `{recrutador}`, `{assunto}` e `{nome}`), `anexo` e `copia_para_mim`.
   Esta seção só vale para o e-mail manual; o e-mail de uma vaga leva o próprio currículo como anexo.
 
-Se a busca do LinkedIn falhar por bloqueio (403/429), o bot espera mais antes da próxima
-tentativa, dobrando a espera a cada bloqueio seguido (até 8× o intervalo). Falha do LinkedIn
-nunca derruba as outras fontes.
+Cada fonte tem o seu bloqueio e o seu intervalo: se a busca de uma fonte for bloqueada (403/429),
+ela espera mais antes da próxima tentativa, dobrando a espera a cada bloqueio seguido (até 8×
+o intervalo). Uma falha de fonte nunca derruba as outras.
+
+### Arquivos em `data/` por fonte
+
+Cada fonte de vagas tem o seu registro, estado e fila:
+
+| Arquivo | Conteúdo |
+| ------- | -------- |
+| `linkedin_jobs.json`, `linkedin_state.json`, `linkedin_apply.json` | LinkedIn (nomes mantidos da versão anterior). |
+| `indeed_jobs.json`, `indeed_state.json`, `indeed_apply.json` | Indeed. |
+| `glassdoor_jobs.json`, `glassdoor_state.json`, `glassdoor_apply.json` | Glassdoor. |
+| `gupy_jobs.json`, `gupy_state.json`, `gupy_apply.json` | Gupy. |
+| `linkedin_answers.json` | Respostas reaproveitadas em formulários, **compartilhadas** por todas as fontes (nome mantido). |
+| `pending_approvals.json` | Decisões pendentes de todas as fontes. |
+| `dry_run_seen.json` | Vagas já vistas pela simulação, separadas do registro real. |
+
+`*_jobs.json` guarda uma entrada por vaga (status, avaliação); `*_state.json` guarda a última busca
+e os bloqueios seguidos; `*_apply.json` guarda a fila das candidaturas automáticas.
 
 ### Variáveis de ambiente usadas pelo código
 
@@ -196,17 +268,21 @@ python bot/dry_run.py --once     # uma única rodada e sai
 python bot/dry_run.py --no-resume  # não gera o currículo de exemplo
 ```
 
-**Real na simulação:** a busca no LinkedIn, a normalização, a deduplicação, os filtros, a
-avaliação por IA e as mensagens no Telegram.
+**Real na simulação:** em cada fonte ligada, a busca, a normalização, a deduplicação (inclusive
+entre fontes), os filtros, a avaliação por IA e as mensagens no Telegram.
 
-**Resumo e avisos:** ao fim de cada rodada o bot manda uma mensagem `[DRY RUN]` com o resumo (buscas feitas, vagas retornadas, já vistas/duplicadas, filtradas, nota baixa e enviadas). Se o LinkedIn bloquear a busca (429/403), ou ela falhar sem retornar vagas, a simulação avisa no Telegram em vez de ficar em silêncio. Os logs da simulação vão para o console e `logs/bot.log`.
+**Resumo e avisos:** a simulação manda **um resumo por fonte** ligada, com a tag da fonte. O resumo
+traz buscas feitas, vagas retornadas, já vistas/duplicadas, filtradas, nota baixa e enviadas. Se a
+busca de uma fonte for bloqueada (429/403), ou falhar sem retornar vagas, a simulação avisa no
+Telegram por essa fonte, em vez de ficar em silêncio. Os logs da simulação vão para o console e
+`logs/bot.log`.
 
 **Simulado:** as mensagens saem com o prefixo `[DRY RUN]` e **sem botões**. Nada é candidatado
-nem enviado por e-mail, e nada é gravado em `data/linkedin_jobs.json` nem em
+nem enviado por e-mail, e nada é gravado em `data/<fonte>_jobs.json` nem em
 `data/pending_approvals.json`. O que já foi visto fica em `data/dry_run_seen.json`, separado do
 registro real. Dois detalhes: a simulação não respeita `monitoring.interval_minutes` (usa só o
-intervalo de `CHECK_INTERVAL_*`), e gera no máximo um currículo `.docx` por rodada, em
-`data/linkedin/resumes/`.
+intervalo de `CHECK_INTERVAL_*`), e gera no máximo um currículo `.docx` por fonte em cada rodada, em
+`data/linkedin/resumes/` (`--no-resume` desliga).
 
 ### Bot de verdade (`main.py`)
 
@@ -259,12 +335,19 @@ ficam em `tests/snapshots/`: se um snapshot mudar, é mudança visível no Teleg
   `bot/sources/linkedin/apply_form.py` e ainda não foram validados contra sites reais; por isso,
   na dúvida, a vaga vai pro fluxo manual.
 - **Só `.docx`**, sem PDF.
-- **JobSpy e LinkedIn**: a busca depende de dados públicos do LinkedIn, que podem bloquear ou
-  mudar. O JobSpy não lança exceção nessas falhas; elas ficam em `errors` e o bot tenta de novo
-  com espera (30 s e 90 s), até 3 tentativas. Além disso, o JobSpy não informa se a vaga é Easy
-  Apply (o bot descobre com uma busca extra), não traz o link de candidatura externo (o bot lê a
-  página pública da vaga) e ignora os filtros de modalidade e tipo de contrato no LinkedIn (o
-  bot filtra localmente). A descrição só vem com `fetch_description`, que o bot pede na busca principal.
+- **JobSpy (LinkedIn, Indeed e Glassdoor)**: a busca depende de dados públicos desses sites, que podem
+  bloquear ou mudar. O JobSpy não lança exceção nessas falhas; elas ficam em `errors`. Erro comum
+  (não bloqueio) é tentado de novo com espera de 15 s e 30 s, no máximo 3 tentativas e 60 s de
+  espera por busca. Bloqueio (403/429) para a busca daquela fonte na hora, sem espera. Além disso,
+  no LinkedIn, o JobSpy não informa se a vaga é Easy Apply (o bot descobre com uma busca extra),
+  não traz o link de candidatura externo (o bot lê a página pública da vaga) e ignora os filtros de
+  modalidade e tipo de contrato (o bot filtra localmente). A descrição só vem com
+  `fetch_description`, que o bot pede na busca principal.
+- **Gupy**: não é API oficial. Só a primeira página de cada termo (até 12 vagas) e sem paginação.
+  Bloqueio (403/429) para a busca da Gupy; outros erros de rede ou de formato ficam registrados e o
+  ciclo segue.
+- **Duplicidade entre fontes**: a comparação é por empresa+cargo. Vagas diferentes com o mesmo cargo
+  na mesma empresa, dentro de `dedupe_republished_days`, podem ser descartadas como repetidas.
 - **Vaga já vista não é reavaliada.** Se o LinkedIn alterar o conteúdo de uma vaga depois que o bot
   a registrou, a mudança é ignorada.
 - **Não há banco de dados.** O estado fica em arquivos JSON em `data/`, gravados de forma atômica.

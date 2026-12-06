@@ -38,10 +38,17 @@ tests/
 ├── test_import_cookies.py
 ├── test_imports.py
 ├── test_legacy_entries.py      # entradas antigas de pending_approvals.json (fontes removidas)
+├── test_glassdoor_source.py    # ciclo da fonte Glassdoor (JobSpy falso)
+├── test_gupy_client.py         # página pública da Gupy (fixture HTML) e normalização
+├── test_indeed_source.py       # ciclo da fonte Indeed (JobSpy falso)
+├── test_jobboard_client.py     # adaptador JobSpy compartilhado
+├── test_jobboard_deduplication.py  # deduplicação entre fontes
 ├── test_linkedin_apply.py      # formulário externo com objetos falsos de página
-├── test_linkedin_client.py     # normalização e busca JobSpy (com scrape falso)
+├── test_linkedin_client.py     # fachada do LinkedIn sobre o adaptador JobSpy (com scrape falso)
 ├── test_linkedin_source.py     # ciclo da fonte LinkedIn
 ├── test_main_boot.py
+├── test_multi_source_integration.py  # quatro fontes juntas: ciclo, dry run, vaga repetida entre fontes, bloqueio identificado
+├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html)
 ├── test_profile.py
 ├── test_resume.py
 ├── test_salary_expectation.py
@@ -125,7 +132,7 @@ Rode os testes antes de reiniciar o bot. O `deploy.yml` roda a mesma suíte ante
 
 ## Proibições
 
-- Proibido conectar em serviços externos reais durante os testes (rede, LinkedIn, Telegram, IA, SMTP).
+- Proibido conectar em serviços externos reais durante os testes (rede, LinkedIn, Indeed, Glassdoor, Gupy, Telegram, IA, SMTP).
 - Proibido usar `time.sleep` em testes. O conftest já o substitui; não remova essa troca.
 - Proibido ler ou escrever em `data/` real. Use o `isolated` / `tmp_path`.
 - Proibido usar variáveis de ambiente reais. Use `monkeypatch.setenv` / `delenv`.
