@@ -199,6 +199,8 @@ python bot/dry_run.py --no-resume  # não gera o currículo de exemplo
 **Real na simulação:** a busca no LinkedIn, a normalização, a deduplicação, os filtros, a
 avaliação por IA e as mensagens no Telegram.
 
+**Resumo e avisos:** ao fim de cada rodada o bot manda uma mensagem `[DRY RUN]` com o resumo (buscas feitas, vagas retornadas, já vistas/duplicadas, filtradas, nota baixa e enviadas). Se o LinkedIn bloquear a busca (429/403), ou ela falhar sem retornar vagas, a simulação avisa no Telegram em vez de ficar em silêncio. Os logs da simulação vão para o console e `logs/bot.log`.
+
 **Simulado:** as mensagens saem com o prefixo `[DRY RUN]` e **sem botões**. Nada é candidatado
 nem enviado por e-mail, e nada é gravado em `data/linkedin_jobs.json` nem em
 `data/pending_approvals.json`. O que já foi visto fica em `data/dry_run_seen.json`, separado do

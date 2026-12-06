@@ -80,7 +80,7 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
 - `dry_run.py` — mesmo modelo de fontes, mas chama `simulate_cycle(config, seen, with_resume)` de cada
   fonte com `supports_dry_run`. Não abre navegador, não grava em `linkedin_jobs.json` nem em
   `pending_approvals.json`; o que viu fica em `data/dry_run_seen.json`. Mensagens com prefixo
-  `[DRY RUN]` e sem botões; no máximo um `.docx` por ciclo (`--no-resume` desliga). Não respeita
+  `[DRY RUN]` e sem botões; no máximo um `.docx` por ciclo (`--no-resume` desliga). A fonte LinkedIn avisa no Telegram quando a busca é bloqueada/falha e manda um resumo por rodada (a própria fonte envia; `dry_run.py` não sabe de fonte). Todo módulo usa `get_logger(__name__)` (nunca `logging.getLogger` direto, senão INFO/arquivo somem); `tests/test_logging_setup.py` cobre. Não respeita
   `monitoring.interval_minutes` (só `CHECK_INTERVAL_*`).
 - `sources/base.py` — o contrato `JobSource` (Strategy + Template Method). A fonte implementa:
   `run_cycle(config)` (varredura — só pede aprovação, nunca envia), `render_approval(project, proposal)`

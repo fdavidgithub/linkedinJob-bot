@@ -1,12 +1,12 @@
 """LinkedIn job source."""
-import logging
 from datetime import datetime, timezone
 
+from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
 from bot.sources.base import CallbackRoute, JobSource
 from bot.sources.linkedin import answers, apply_form, client, store, views
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 class LinkedInSource(JobSource):
@@ -84,6 +84,8 @@ class LinkedInSource(JobSource):
         result = client.search(settings)
         streak = state.get("blocked_streak", 0) + 1 if result.blocked else 0
         store.set_last_search(now.isoformat(), streak)
+        if result.blocked:
+            log.warning("LinkedIn search blocked (blocked_streak=%d); backing off before the next search", streak)
         person = profile.load_profile(config)
         section = config.get("linkedin") or {}
         evaluation_config = section.get("evaluation") or {}
@@ -115,15 +117,24 @@ class LinkedInSource(JobSource):
     def simulate_cycle(self, config, seen, with_resume):
         settings = client.build_settings(config)
         result = client.search(settings)
+        counts = {"seen": 0, "duplicates": 0, "filtered": 0, "low_score": 0, "sent": 0}
+        if result.blocked:
+            log.warning("Dry run: LinkedIn search blocked, nothing evaluated (queries=%d errors=%d)", result.queries, len(result.errors))
+            telegram_api.send_message(views.dry_run_blocked_text(result.errors))
+            return counts
+        if result.errors and not result.jobs:
+            log.warning("Dry run: search failed without results (queries=%d errors=%s)", result.queries, result.errors)
+            telegram_api.send_message(views.dry_run_errors_text(len(result.errors)))
+            return counts
         person = profile.load_profile(config)
         section = config.get("linkedin") or {}
         evaluation_config = section.get("evaluation") or {}
-        counts = {"seen": 0, "filtered": 0, "low_score": 0, "sent": 0}
         resume_sent = False
         for job in result.jobs:
             if counts["sent"] >= section.get("max_per_cycle", 10):
                 break
             if job["id"] in seen or store.duplicate_reason(job, settings.dedupe_republished_days):
+                counts["duplicates"] += 1
                 continue
             seen.add(job["id"])
             counts["seen"] += 1
@@ -142,6 +153,8 @@ class LinkedInSource(JobSource):
                 with open(result_resume["path"], "rb") as stream:
                     telegram_api.send_document(result_resume["filename"], stream.read(), "[DRY RUN] currículo gerado — nada foi enviado")
                 resume_sent = True
+        log.info("Dry run summary queries=%d results=%d counts=%s", result.queries, len(result.jobs), counts)
+        telegram_api.send_message(views.dry_run_summary_text(result.queries, len(result.jobs), counts))
         return counts
 
     def render_approval(self, project, proposal):

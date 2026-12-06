@@ -174,3 +174,15 @@ def test_cap_is_checked_before_evaluating(monkeypatch, telegram, tmp_path):
     source.is_enabled(config)
     source.run_cycle(config)
     assert calls == ["li-c0"]
+
+
+def test_blocked_search_logs_warning(monkeypatch, tmp_path, caplog):
+    (tmp_path / "Profile.csv").write_text("First Name,Last Name\nAda,Lovelace\n")
+    (tmp_path / "Positions.csv").write_text("Company Name,Title\nAcme,Dev\n")
+    config = {"profile": {"linkedin_export": str(tmp_path)}, "linkedin": {"enabled": True, "search": {"keywords": ["x"]}}}
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([], 0, 0, ["429"], True, 1, 0))
+    source = LinkedInSource()
+    source.is_enabled(config)
+    with caplog.at_level("WARNING"):
+        source.run_cycle(config)
+    assert any(r.levelname == "WARNING" and "blocked" in r.getMessage() for r in caplog.records)

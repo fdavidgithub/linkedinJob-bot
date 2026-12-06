@@ -42,6 +42,32 @@ def approval_text(job, evaluation, simulated=False):
     return prefix + truncate_escaped(esc(job.get("description") or ""), max(0, 4096 - len(prefix) - 40))
 
 
+def dry_run_blocked_text(errors):
+    joined = " ".join(errors or []).lower()
+    code = next((c for c in ("429", "403") if c in joined), None)
+    reason = f"erro {code}" if code else "bloqueio"
+    return (f"[DRY RUN] {TAG} ⚠️ O LinkedIn limitou a busca ({reason}). Nenhuma vaga foi avaliada. "
+            "Tente de novo mais tarde e considere reduzir <code>results_wanted</code> "
+            "ou desligar <code>detect_easy_apply</code>.")
+
+
+def dry_run_errors_text(error_count):
+    return (f"[DRY RUN] {TAG} ⚠️ A busca falhou ({esc(error_count)} erro(s)) e não retornou vagas. "
+            "Veja os logs do bot para os detalhes.")
+
+
+def dry_run_summary_text(queries, returned, counts):
+    return "\n".join([
+        f"[DRY RUN] {TAG} Resumo da rodada",
+        f"Buscas feitas: {esc(queries)}",
+        f"Vagas retornadas: {esc(returned)}",
+        f"Já vistas/duplicadas: {esc(counts['duplicates'])}",
+        f"Filtradas: {esc(counts['filtered'])}",
+        f"Nota baixa: {esc(counts['low_score'])}",
+        f"Enviadas: {esc(counts['sent'])}",
+    ])
+
+
 def approval_keyboard(job_id):
     return {"inline_keyboard": [[{"text": "✅ Tenho interesse", "callback_data": f"approve:{job_id}"}, {"text": "❌ Descartar", "callback_data": f"reject:{job_id}"}]]}
 

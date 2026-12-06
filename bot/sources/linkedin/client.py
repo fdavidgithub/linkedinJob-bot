@@ -1,5 +1,4 @@
 """JobSpy adapter: search, normalize and discover external application URLs."""
-import logging
 import ipaddress
 import math
 import re
@@ -15,7 +14,9 @@ import requests
 from bs4 import BeautifulSoup
 from jobspy.model import Country
 
-log = logging.getLogger(__name__)
+from bot.logger_setup import get_logger
+
+log = get_logger(__name__)
 
 
 class ConfigError(ValueError):

@@ -1,7 +1,6 @@
 """Run source simulations without application delivery."""
 import argparse
 import json
-import logging
 import os
 import random
 import sys
@@ -12,9 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from dotenv import load_dotenv
 from bot import main as bot_main, notifier
+from bot.logger_setup import get_logger
 from bot.sources import registry
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 SEEN_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "dry_run_seen.json")
 _LOCK = threading.Lock()
 

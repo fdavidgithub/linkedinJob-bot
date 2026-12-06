@@ -21,7 +21,8 @@ def test_simulation_never_queues_or_registers(monkeypatch, telegram, tmp_path):
     assert not Path(store.DATA_PATH).exists()
     assert not Path(approvals.DATA_PATH).exists()
     instance.simulate_cycle(config, seen, with_resume=False)
-    assert len(telegram.of("sendMessage")) == 1
+    # job + summary on the first cycle, only the summary on the second (job already seen)
+    assert len(telegram.of("sendMessage")) == 3
 
 
 def test_seen_is_persisted(tmp_path, monkeypatch):
@@ -64,4 +65,39 @@ def test_simulation_respects_max_per_cycle(monkeypatch, telegram):
     monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult(jobs, 0, 0, [], False, 1, 0))
     monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "skills": [], "positions": [], "contact": {}})
     counts = source.LinkedInSource().simulate_cycle({"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}, "max_per_cycle": 2}}, set(), False)
-    assert counts["sent"] == 2 and len(telegram.of("sendMessage")) == 2
+    assert counts["sent"] == 2 and len(telegram.of("sendMessage")) == 3  # 2 jobs + summary
+
+
+def _config():
+    return {"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}}}
+
+
+def test_blocked_search_is_reported(monkeypatch, telegram, snapshot, caplog):
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([], 0, 0, ["response status code 429 (blocked: use a proxy)"], True, 1, 0))
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: (_ for _ in ()).throw(AssertionError("evaluated")))
+    with caplog.at_level("WARNING"):
+        counts = source.LinkedInSource().simulate_cycle(_config(), set(), False)
+    assert counts["sent"] == 0
+    messages = telegram.of("sendMessage")
+    assert len(messages) == 1
+    assert "proxy" not in messages[0]["text"].lower()
+    snapshot("linkedin_dry_run_bloqueado", messages[0]["text"])
+    assert any(r.levelname == "WARNING" and "blocked" in r.getMessage() for r in caplog.records)
+
+
+def test_failed_search_without_jobs_is_reported(monkeypatch, telegram, snapshot):
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([], 0, 0, ["timeout", "boom"], False, 2, 0))
+    source.LinkedInSource().simulate_cycle(_config(), set(), False)
+    snapshot("linkedin_dry_run_erro", telegram.last("sendMessage")["text"])
+    assert len(telegram.of("sendMessage")) == 1
+
+
+def test_cycle_summary_is_sent(monkeypatch, telegram, snapshot, caplog):
+    jobs = [client.normalize_row({"id": f"li-{i}", "title": f"Dev{i}", "company": f"C{i}", "job_url": f"https://example.com/{i}"}, datetime.now(timezone.utc)) for i in range(3)]
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult(jobs, 0, 0, [], False, 2, 0))
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "skills": [], "positions": [], "contact": {}})
+    config = {"linkedin": {"search": {"keywords": ["x"]}, "evaluation": {"enabled": False}, "filters": {"exclude_keywords": ["dev1"]}}}
+    with caplog.at_level("INFO"):
+        source.LinkedInSource().simulate_cycle(config, {"li-0"}, False)
+    snapshot("linkedin_dry_run_resumo", telegram.last("sendMessage")["text"])
+    assert any("Dry run summary" in r.getMessage() for r in caplog.records)

@@ -24,6 +24,7 @@ from bot import logger_setup  # noqa: E402
 
 # Antes de importar qualquer outro módulo do bot: loggers sem handler de console/arquivo
 # (nada de escrever no logs/bot.log real; o pytest captura via propagação pro root).
+logger_setup.real_get_logger = logger_setup.get_logger  # for the logging wiring test (subprocess)
 logger_setup.get_logger = logging.getLogger
 
 from bot import approvals, dry_run, email_sender, main, resume, telegram_api
