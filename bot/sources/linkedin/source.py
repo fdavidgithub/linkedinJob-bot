@@ -19,6 +19,9 @@ class LinkedInSource(JobSource):
         self._config = {}
         self._browser = None
         self._auto_apply_enabled = False
+        # Salary answers typed on Telegram, kept in memory only (job id -> {normalized label: value}).
+        # They must never reach data/ or logs; after a restart the question is simply asked again.
+        self._salary_answers = {}
 
     @property
     def needs_browser(self):
@@ -231,7 +234,9 @@ class LinkedInSource(JobSource):
             facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
             item["status"] = "processing"
             answers.set_item(job_id, item)
-            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers(), job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=self._mark_submitting(job_id, item))
+            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, {**answers.get_answers(), **self._salary_answers.get(job_id, {})}, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=self._mark_submitting(job_id, item))
+            if outcome.status != "needs_answers" and outcome.status != "failed":
+                self._salary_answers.pop(job_id, None)  # finished; "failed" stays retryable with its answers
             if outcome.status in ("applied", "submitted_unconfirmed"):
                 item["status"] = outcome.status
                 answers.set_item(job_id, item)
@@ -263,7 +268,7 @@ class LinkedInSource(JobSource):
 
     def _ask_pending(self, job_id, item):
         """Send the questions that never reached Telegram; give up to manual after a few tries."""
-        pending = [q for q in item.get("questions", []) if not q.get("message_id") and not q.get("answer")]
+        pending = [q for q in item.get("questions", []) if not q.get("message_id") and not q.get("answer") and not q.get("answered")]
         for question in pending:
             question["message_id"] = views.ask_question(job_id, question, item.get("job"))
         if any(not q.get("message_id") for q in pending):
@@ -294,10 +299,14 @@ class LinkedInSource(JobSource):
         question = next((q for q in item["questions"] if q["qid"] == qid), None)
         if question is None or not value:
             return False
-        question["answer"] = value
-        if apply_form.classify_field({"label": question["label"]}) != "salary_expectation":
-            answers.save_answer(question["label"], value)  # salary comes from the env per regime
-        if all(q.get("answer") for q in item["questions"]):
+        if apply_form.classify_field({"label": question["label"]}) == "salary_expectation":
+            # Memory only: never written to data/. The persisted question just records "answered".
+            self._salary_answers.setdefault(job_id, {})[answers.normalize_label(question["label"])] = value
+            question["answered"] = True
+        else:
+            question["answer"] = value
+            answers.save_answer(question["label"], value)
+        if all(q.get("answer") or q.get("answered") for q in item["questions"]):
             item["status"] = "ready"
         answers.set_item(job_id, item)
         return True

@@ -502,11 +502,35 @@ def test_submit_stays_inside_the_filled_form():
     assert not apply_form.submit(Page())  # no form and no named button: do not click arbitrary submit
 
 
-def test_salary_answers_are_not_persisted():
+def test_salary_answers_are_used_in_memory_and_never_persisted(monkeypatch, telegram, tmp_path):
+    import glob
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    calls = []
+    def run(browser, url, resume, facts, saved, **kwargs):
+        calls.append(dict(saved))
+        fields = [{"idx": 1, "label": "Pretensão salarial", "type": "text", "required": True}]
+        fills, questions, _ = apply_form.plan(fields, facts, saved, job=kwargs.get("job"), salaries={})
+        return apply_form.Outcome("needs_answers", questions=questions) if questions else apply_form.Outcome("applied")
+    monkeypatch.setattr(apply_form, "run_application", run)
+    instance.tick({})
+    assert answers.get_item("li-q")["status"] == "waiting_answers"
+    assert instance._answer_question("li-q", "1", "R$ 98.765")
+    assert answers.get_item("li-q")["status"] == "ready"
+    instance.tick({})
+    assert calls[-1] == {"pretensao salarial": "R$ 98.765"} and answers.get_item("li-q")["status"] == "applied"
+    assert "li-q" not in instance._salary_answers
+    for path in glob.glob(str(tmp_path / "**" / "*.json"), recursive=True):
+        assert "98.765" not in open(path).read()
+
+
+def test_salary_answer_with_other_answers_not_persisted():
     from bot.sources.linkedin.source import LinkedInSource
     answers.set_item("li-s", {"status": "waiting_answers", "questions": [{"qid": "1", "label": "Pretensão salarial", "options": [], "answer": None}, {"qid": "2", "label": "Notice period", "options": [], "answer": None}]})
     source = LinkedInSource()
     assert source._answer_question("li-s", "1", "R$ 99.000")
+    assert answers.get_item("li-s")["status"] == "waiting_answers"
     assert source._answer_question("li-s", "2", "30 days")
     assert answers.get_answers() == {"notice period": "30 days"}
-    assert answers.get_item("li-s")["questions"][0]["answer"] == "R$ 99.000"
+    assert answers.get_item("li-s")["status"] == "ready"
+    assert "99.000" not in str(answers.get_item("li-s"))
