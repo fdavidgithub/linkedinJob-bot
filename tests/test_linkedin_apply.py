@@ -295,3 +295,20 @@ def test_field_classification_for_profile_facts():
     cases = {"First name": "first_name", "Last name": "last_name", "Full name": "full_name", "Email": "email", "Telefone": "phone", "LinkedIn": "linkedin", "Cidade": "city", "Website": "website", "Cargo atual": "current_title", "Empresa atual": "current_company"}
     for label, expected in cases.items():
         assert apply_form.classify_field({"label": label}) == expected
+
+
+def test_password_blocks_application_before_filling(monkeypatch):
+    class Locator:
+        def __init__(self, selector): self.selector = selector
+        def count(self): return int('password' in self.selector)
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator(selector)
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "fill", lambda *args: (_ for _ in ()).throw(AssertionError("filled")))
+    assert apply_form.run_application(Browser(), "https://external.example", "/cv", {}, {}).status == "blocked"
