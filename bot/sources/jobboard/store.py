@@ -97,14 +97,16 @@ class JobStore:
             _save(self.STATE_PATH, {"last_search": ts, "blocked_streak": blocked_streak})
 
 
-def cross_source_duplicate_reason(job, days, current_name):
-    """Find a recent matching company and title in another registered job board."""
+# Records another source rejected with its own filters say nothing about this source's filters.
+_OWN_FILTER_STATUSES = frozenset({"filtered"})
+
+
+def load_cross_source_index(days, current_name):
+    """Map fingerprint -> source name for recent records of the other job boards (read once per cycle)."""
     from bot.sources.jobboard.source import JobBoardSource
     from bot.sources.registry import ALL_SOURCES
 
-    candidate = fingerprint(job.get("company"), job.get("title"))
-    if not candidate:
-        return None
+    index = {}
     now = datetime.now(timezone.utc)
     for source in ALL_SOURCES:
         if not isinstance(source, JobBoardSource) or source.name == current_name:
@@ -112,12 +114,25 @@ def cross_source_duplicate_reason(job, days, current_name):
         with source.store._lock:
             records = _load(source.store.DATA_PATH)
         for record in records.values():
+            if record.get("status") in _OWN_FILTER_STATUSES or not record.get("fingerprint"):
+                continue
             try:
                 created = datetime.fromisoformat(record["created_at"])
                 if created.tzinfo is None:
                     created = created.replace(tzinfo=timezone.utc)
-                if record.get("fingerprint") == candidate and (now - created).total_seconds() < days * 86400:
-                    return f"duplicate:{source.name}"
+                if (now - created).total_seconds() < days * 86400:
+                    index.setdefault(record["fingerprint"], source.name)
             except (KeyError, TypeError, ValueError):
                 continue
-    return None
+    return index
+
+
+def cross_source_duplicate_reason(job, days, current_name, index=None):
+    """Find a recent matching company and title in another registered job board."""
+    candidate = fingerprint(job.get("company"), job.get("title"))
+    if not candidate:
+        return None
+    if index is None:
+        index = load_cross_source_index(days, current_name)
+    found = index.get(candidate)
+    return f"duplicate:{found}" if found else None

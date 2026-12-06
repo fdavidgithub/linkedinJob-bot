@@ -5,7 +5,7 @@ from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
 from bot.sources.base import CallbackRoute, JobSource
 from bot.sources.linkedin import answers, apply_form, client, store, views
-from bot.sources.jobboard.store import cross_source_duplicate_reason, fingerprint
+from bot.sources.jobboard.store import cross_source_duplicate_reason, fingerprint, load_cross_source_index
 
 log = get_logger(__name__)
 
@@ -116,11 +116,12 @@ class JobBoardSource(JobSource):
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
         counts = {"duplicates": 0, "filtered": 0, "low_score": 0, "queued": retried}
+        cross_index = load_cross_source_index(settings.dedupe_republished_days, self.name)
         for job in result.jobs:
             if not self.accept_job(job, settings, now):
                 continue
             duplicate = (self.store.duplicate_reason(job, settings.dedupe_republished_days)
-                         or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name))
+                         or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name, cross_index))
             if duplicate:
                 log.info("Skipping job %s: %s", job["id"], duplicate)
                 counts["duplicates"] += 1
@@ -161,6 +162,7 @@ class JobBoardSource(JobSource):
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
+        cross_index = load_cross_source_index(settings.dedupe_republished_days, self.name)
         from bot.sources.registry import ALL_SOURCES
         multi_source = sum(isinstance(source, JobBoardSource) and bool((config.get(source.section) or {}).get("enabled")) for source in ALL_SOURCES) > 1
         for job in result.jobs:
@@ -185,7 +187,7 @@ class JobBoardSource(JobSource):
                         break
             if (job["id"] in seen or recent_fingerprint
                     or self.store.duplicate_reason(job, settings.dedupe_republished_days)
-                    or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
+                    or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name, cross_index)):
                 counts["duplicates"] += 1
                 continue
             seen.add(job["id"])
