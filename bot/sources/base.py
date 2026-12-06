@@ -159,7 +159,8 @@ class JobSource(ABC):
         if success:
             approvals.resolve(project_id)
         else:
-            approvals.mark_failed(project_id)
+            from bot.sources.registry import ALL_SOURCES  # lazy: registry imports the sources
+            approvals.mark_failed(project_id, purge_sources={source.name for source in ALL_SOURCES})
 
     def already_delivered(self, entry: dict) -> bool:
         """Proteção contra envio duplicado se o processo caiu entre o envio e o resolve."""

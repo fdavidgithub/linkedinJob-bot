@@ -40,3 +40,22 @@ def test_retry_legacy_failed_does_not_change_history(telegram):
     TelegramDispatcher(registry.ALL_SOURCES, {}).poll()
     assert approvals.get_pending("old-1")["decision"] == "failed"
     assert "Nada pra tentar" in telegram.last("answerCallbackQuery")["text"]
+
+
+def test_failure_purge_never_deletes_legacy_entries():
+    from datetime import datetime, timedelta
+    approvals.add_pending({"id": "old-9", "title": "old", "source": "99freelas"}, {}, 1)
+    approvals.add_pending({"id": "li-old", "title": "x", "source": "linkedin"}, {}, 2)
+    approvals.add_pending({"id": "li-new", "title": "y", "source": "linkedin"}, {}, 3)
+    for pid in ("old-9", "li-old"):
+        approvals.record_decision(pid, "approved")
+        approvals.mark_failed(pid, purge_sources={"linkedin"})
+    data = approvals._load()
+    old = (datetime.utcnow() - timedelta(days=30)).isoformat()
+    data["old-9"]["decided_at"] = data["li-old"]["decided_at"] = old
+    approvals._save(data)
+    approvals.record_decision("li-new", "approved")
+    approvals.mark_failed("li-new", purge_sources={"linkedin"})
+    assert approvals.get_pending("old-9") is not None
+    assert approvals.get_pending("li-old") is None
+    assert approvals.get_pending("li-new") is not None

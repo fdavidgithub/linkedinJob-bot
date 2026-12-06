@@ -191,13 +191,15 @@ def get_open() -> list[dict]:
 _FAILED_RETENTION_DAYS = 7
 
 
-def mark_failed(project_id: str) -> None:
+def mark_failed(project_id: str, purge_sources: set[str] | None = None) -> None:
     """
     Envio aprovado que falhou em submitter.finalize_submission: em vez de remover a
     entrada (resolve), guarda com decision="failed" pra que o botão "🔄 Tentar de novo" da
     notificação de falha possa reenviar a MESMA proposta (com edições de oferta/prazo),
     sem remontar nada. Aproveita pra descartar falhas antigas (> _FAILED_RETENTION_DAYS)
-    que nunca foram retentadas, pra o arquivo não crescer pra sempre.
+    que nunca foram retentadas, pra o arquivo não crescer pra sempre — mas só de projetos
+    cujo `source` está em `purge_sources` (fontes registradas); entradas legadas ou sem
+    fonte nunca são apagadas (None = não apaga nada).
     """
     with _LOCK:
         data = _load()
@@ -210,7 +212,12 @@ def mark_failed(project_id: str) -> None:
         data = {
             pid: e
             for pid, e in data.items()
-            if not (e["decision"] == "failed" and e.get("decided_at") and datetime.fromisoformat(e["decided_at"]) < cutoff)
+            if not (
+                e["decision"] == "failed"
+                and e.get("decided_at")
+                and (e.get("project") or {}).get("source") in (purge_sources or ())
+                and datetime.fromisoformat(e["decided_at"]) < cutoff
+            )
         }
         _save(data)
 
