@@ -27,7 +27,7 @@ from bot import logger_setup  # noqa: E402
 # (nada de escrever no logs/bot.log real; o pytest captura via propagação pro root).
 logger_setup.get_logger = logging.getLogger
 
-from bot import approvals, email_sender, main, telegram_api
+from bot import approvals, email_sender, main, resume, telegram_api
 from bot.sources import registry
 from bot.telegram_dispatcher import TelegramDispatcher
 
@@ -144,7 +144,8 @@ def isolated(monkeypatch, tmp_path, telegram):
 
 def _data_paths():
     return [(approvals, "DATA_PATH", "pending_approvals.json"),
-            (telegram_api, "_OFFSET_PATH", "telegram_offset.json")]
+            (telegram_api, "_OFFSET_PATH", "telegram_offset.json"),
+            (resume, "RESUMES_DIR", "resumes")]
 
 
 @pytest.fixture
