@@ -52,3 +52,12 @@ def test_salary_prompt_is_not_in_resume(monkeypatch, tmp_path):
     profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}}
     result = resume.build_resume({"id": "li-1"}, profile, {}, tailor=False)
     assert "15.000" not in " ".join(p.text for p in Document(result["path"]).paragraphs)
+
+
+def test_regime_explicit_words_beat_generic_contract_in_description():
+    assert apply_form.contract_regime({"title": "Dev", "description": "Vaga CLT. Read the contract terms."}, "") == "clt"
+    assert apply_form.contract_regime({"description": "See contract terms"}, "") is None
+    assert apply_form.contract_regime({"employment_type": "contract"}, "") == "pj"
+    assert apply_form.contract_regime({"description": "Contratação PJ (pessoa jurídica)"}, "") == "pj"
+    assert apply_form.contract_regime({"description": "Aceitamos CLT ou PJ"}, "") is None
+    assert apply_form.contract_regime({"description": "carteira assinada"}, "") == "clt"

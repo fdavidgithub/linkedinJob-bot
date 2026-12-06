@@ -25,15 +25,26 @@ def classify_field(field):
     return None
 
 
+_PJ_WORDS = r"pj|pessoa juridica|contractor"
+_CLT_WORDS = r"clt|carteira assinada|carteira|efetivo"
+
+
 def contract_regime(job, label):
-    def identify(text):
-        text = normalize_label(text)
-        if re.search(r"\b(pj|pessoa juridica|contractor|contract)\b", text):
-            return "pj"
-        if re.search(r"\b(clt|carteira|efetivo)\b", text):
-            return "clt"
+    """Return "clt"/"pj" for the label first, then the job; None when unknown or ambiguous."""
+    label_text = normalize_label(label or "")
+    if re.search(rf"\b({_PJ_WORDS}|contract)\b", label_text):
+        return "pj"
+    if re.search(rf"\b({_CLT_WORDS})\b", label_text):
+        return "clt"
+    text = normalize_label(" ".join(str(job.get(k) or "") for k in ("employment_type", "title", "description")))
+    is_pj = bool(re.search(rf"\b({_PJ_WORDS})\b", text))
+    # Generic "contract" is only trusted from the structured employment type.
+    if re.search(r"\bcontract\b", normalize_label(str(job.get("employment_type") or ""))):
+        is_pj = True
+    is_clt = bool(re.search(rf"\b({_CLT_WORDS})\b", text))
+    if is_pj == is_clt:
         return None
-    return identify(label or "") or identify(" ".join(str(job.get(k) or "") for k in ("employment_type", "title", "description")))
+    return "pj" if is_pj else "clt"
 
 
 def _salary_value(item, job, salaries):
