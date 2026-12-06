@@ -30,3 +30,13 @@ def test_legacy_callback_does_not_change_decision_or_keyboard(telegram):
     assert "fonte foi removida" in telegram.last("answerCallbackQuery")["text"]
     assert approvals.get_pending("old-1")["decision"] is None
     assert not telegram.of("editMessageReplyMarkup")
+
+
+def test_retry_legacy_failed_does_not_change_history(telegram):
+    approvals.add_pending({"id": "old-1", "title": "old"}, {}, 123)
+    approvals.record_decision("old-1", "approved")
+    approvals.mark_failed("old-1")
+    telegram.push_callback("retry:old-1", message_id=123)
+    TelegramDispatcher(registry.ALL_SOURCES, {}).poll()
+    assert approvals.get_pending("old-1")["decision"] == "failed"
+    assert "Nada pra tentar" in telegram.last("answerCallbackQuery")["text"]

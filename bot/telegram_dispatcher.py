@@ -206,6 +206,10 @@ class TelegramDispatcher:
           (JobSource.retry_preparation).
         """
         (project_id,) = cb.args
+        entry = approvals.get_pending(project_id)
+        if entry is not None and registry.source_of(entry["project"]) is None:
+            cb.answer("Nada pra tentar de novo — não há envio pendente desse item.")
+            return
         if approvals.retry_failed(project_id):
             ack, label = "Reenviando a proposta aprovada...", "⏳ Reenviando..."
         else:
