@@ -196,3 +196,15 @@ def test_existing_thank_you_does_not_prove_submission(monkeypatch):
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
     monkeypatch.setattr(apply_form, "submit", lambda page: True)
     assert apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {}).status == "submitted_unconfirmed"
+
+
+def test_manual_message_mentions_untailored_resume(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import source, store
+    job = {"id": "li-15", "title": "Dev", "job_url": "https://linkedin.com/jobs/15", "easy_apply": True}
+    path = tmp_path / "resume.docx"
+    path.write_bytes(b"resume")
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "positions": []})
+    monkeypatch.setattr(source.resume, "build_resume", lambda *a, **k: {"path": str(path), "filename": "resume.docx", "tailored": False})
+    store.register(job, "pending_approval")
+    assert source.LinkedInSource().deliver({"project_id": "li-15", "project": job, "proposal": {}})[0]
+    assert "sem personalização" in telegram.last("sendMessage")["text"]

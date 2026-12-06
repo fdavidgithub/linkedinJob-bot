@@ -145,7 +145,10 @@ class LinkedInSource(JobSource):
                     store.update_status(job["id"], "email_sent")
                 return ok, detail
             proposal["channel"] = "manual"
-            if views.send_manual_application(job, result["path"], error or ""):
+            details = [error] if error else []
+            if not result.get("tailored"):
+                details.append("Currículo sem personalização por IA.")
+            if views.send_manual_application(job, result["path"], " ".join(details)):
                 store.update_status(job["id"], "manual_pending")
                 return True, "Manual application"
             return False, "Could not deliver resume to Telegram"
