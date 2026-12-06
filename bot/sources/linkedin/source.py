@@ -13,6 +13,7 @@ class LinkedInSource(JobSource):
     name = "linkedin"
     tag = views.TAG
     require_message_id = True
+    supports_dry_run = True
 
     def __init__(self):
         self._config = {}
@@ -88,6 +89,36 @@ class LinkedInSource(JobSource):
                 store.register(job, "pending_approval", extra={"evaluation": evaluation})
                 counts["queued"] += 1
         log.info("LinkedIn search queries=%d results=%d invalid=%d batch_duplicates=%d errors=%d duration=%.2fs counts=%s", result.queries, len(result.jobs), result.invalid, result.duplicates_in_batch, len(result.errors), result.duration_s, counts)
+
+    def simulate_cycle(self, config, seen, with_resume):
+        settings = client.build_settings(config)
+        result = client.search(settings)
+        person = profile.load_profile(config)
+        section = config.get("linkedin") or {}
+        evaluation_config = section.get("evaluation") or {}
+        counts = {"seen": 0, "filtered": 0, "low_score": 0, "sent": 0}
+        resume_sent = False
+        for job in result.jobs:
+            if job["id"] in seen or store.duplicate_reason(job, settings.dedupe_republished_days):
+                continue
+            seen.add(job["id"])
+            counts["seen"] += 1
+            matched, _ = job_filter.is_match(job, section.get("filters") or {}, datetime.now(timezone.utc))
+            if not matched:
+                counts["filtered"] += 1
+                continue
+            evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
+            if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
+                counts["low_score"] += 1
+                continue
+            telegram_api.send_message("[DRY RUN] " + views.approval_text(job, evaluation, simulated=True))
+            counts["sent"] += 1
+            if with_resume and not resume_sent:
+                result_resume = resume.build_resume(job, person, config, tailor=(config.get("resume") or {}).get("tailor", True))
+                with open(result_resume["path"], "rb") as stream:
+                    telegram_api.send_document(result_resume["filename"], stream.read(), "[DRY RUN] currículo gerado — nada foi enviado")
+                resume_sent = True
+        return counts
 
     def render_approval(self, project, proposal):
         return views.approval_text(project, proposal.get("evaluation")), views.approval_keyboard(project["id"])

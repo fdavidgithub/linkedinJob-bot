@@ -27,7 +27,7 @@ from bot import logger_setup  # noqa: E402
 # (nada de escrever no logs/bot.log real; o pytest captura via propagação pro root).
 logger_setup.get_logger = logging.getLogger
 
-from bot import approvals, email_sender, main, resume, telegram_api
+from bot import approvals, dry_run, email_sender, main, resume, telegram_api
 from bot.sources import registry
 from bot.sources.linkedin import answers, store
 from bot.telegram_dispatcher import TelegramDispatcher
@@ -150,7 +150,8 @@ def _data_paths():
             (store, "DATA_PATH", "linkedin_jobs.json"),
             (store, "STATE_PATH", "linkedin_state.json"),
             (answers, "ANSWERS_PATH", "linkedin_answers.json"),
-            (answers, "APPLY_PATH", "linkedin_apply.json")]
+            (answers, "APPLY_PATH", "linkedin_apply.json"),
+            (dry_run, "SEEN_PATH", "dry_run_seen.json")]
 
 
 @pytest.fixture
