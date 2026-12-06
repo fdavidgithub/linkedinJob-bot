@@ -132,3 +132,24 @@ def test_date_objects_are_normalized():
     for value in (date(2026, 12, 5), datetime(2026, 12, 5, tzinfo=timezone.utc), pd.Timestamp("2026-12-05")):
         job = client.normalize_row({"id": "li-1", "title": "Dev", "job_url": "https://x", "date_posted": value}, datetime.now(timezone.utc))
         assert job["published_at"] == "2026-12-05"
+
+
+def _apply_response(link):
+    class Response:
+        text = f'<code id="applyUrl" style="display: none"><!--{link}--></code>'
+        def raise_for_status(self): pass
+    return lambda *a, **k: Response()
+
+
+def test_quoted_apply_url_is_unquoted():
+    quoted = '"https://www.linkedin.com/jobs/view/externalApply/1?url=https%3A%2F%2Fboards.greenhouse.io%2Facme%2Fjobs%2F1&urlHash=abc"'
+    assert client.fetch_application_url("https://x", _apply_response(quoted)) == ("https://boards.greenhouse.io/acme/jobs/1", None)
+    last = '"https://www.linkedin.com/jobs/view/externalApply/1?urlHash=abc&url=https%3A%2F%2Fboards.greenhouse.io%2Facme%2Fjobs%2F1"'
+    assert client.fetch_application_url("https://x", _apply_response(last)) == ("https://boards.greenhouse.io/acme/jobs/1", None)
+
+
+@pytest.mark.parametrize("target", ["http://127.0.0.1/admin", "http://10.0.0.5/x", "http://169.254.169.254/latest", "http://localhost/x", "http://intranet/x", "http://[::1]/x", "http://192.168.1.1/", "ftp://example.com/x", "http://0.0.0.0/"])
+def test_non_public_application_hosts_are_rejected(target):
+    from urllib.parse import quote
+    url, error = client.fetch_application_url("https://x", _apply_response(f"https://linkedin.com/a?url={quote(target, safe='')}"))
+    assert url is None and error

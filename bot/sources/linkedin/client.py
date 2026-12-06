@@ -1,5 +1,6 @@
 """JobSpy adapter: search, normalize and discover external application URLs."""
 import logging
+import ipaddress
 import math
 import re
 import time
@@ -221,6 +222,18 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
     return result
 
 
+def _public_host(host: str) -> bool:
+    """True for a public DNS name; false for localhost, dotless names and non-public IP literals."""
+    host = host.strip("[]").lower().rstrip(".")
+    if not host or host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "." in host
+    return address.is_global and not address.is_multicast
+
+
 def fetch_application_url(job_url, http_get=requests.get) -> tuple[str | None, str | None]:
     """Read LinkedIn's public applyUrl; JobSpy 1.5 does not provide a direct URL."""
     try:
@@ -232,12 +245,17 @@ def fetch_application_url(job_url, http_get=requests.get) -> tuple[str | None, s
         link = element.get_text().strip()
         if not link:
             link = "".join(str(x) for x in element.contents).strip(" -\n")
+        link = link.strip().strip("\"'").strip()
         url = parse_qs(urlsplit(link).query).get("url", [None])[0]
         if url:
+            url = url.strip().strip("\"'").strip()
             parsed = urlsplit(url)
             host = (parsed.hostname or "").lower()
             if parsed.scheme not in ("http", "https") or not host or host == "linkedin.com" or host.endswith(".linkedin.com"):
                 return None, "Invalid external application URL"
+            if not _public_host(host):
+                log.warning("Rejected non-public application host: %s", host)
+                return None, "Application URL host is not a public address"
         return url, None
     except Exception as exc:
         return None, str(exc)
