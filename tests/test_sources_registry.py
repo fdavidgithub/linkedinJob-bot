@@ -14,7 +14,7 @@ from tests.fakes import _FonteFake
 
 
 def test_toda_fonte_registrada_e_completa():
-    assert [source.name for source in registry.ALL_SOURCES] == ["email_manual"]
+    assert [source.name for source in registry.ALL_SOURCES] == ["linkedin", "email_manual"]
 
 
 def test_source_of():

@@ -1,8 +1,9 @@
 """Registry of available job sources."""
 from bot.sources.base import JobSource
 from bot.sources.email_manual.source import EmailManualSource
+from bot.sources.linkedin.source import LinkedInSource
 
-ALL_SOURCES: list[JobSource] = [EmailManualSource()]
+ALL_SOURCES: list[JobSource] = [LinkedInSource(), EmailManualSource()]
 _BY_NAME = {source.name: source for source in ALL_SOURCES}
 
 
