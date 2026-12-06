@@ -31,3 +31,5 @@ cookies*.json
 
 data/linkedin_*
 data/linkedin/
+
+data/indeed_*.json

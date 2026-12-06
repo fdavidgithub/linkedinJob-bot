@@ -145,7 +145,11 @@ def isolated(monkeypatch, tmp_path, telegram):
 
 
 def _data_paths():
-    return [(approvals, "DATA_PATH", "pending_approvals.json"),
+    indeed = registry.source_of({"source": "indeed"})
+    return [(indeed.store, "DATA_PATH", "indeed_jobs.json"),
+            (indeed.store, "STATE_PATH", "indeed_state.json"),
+            (indeed.answers, "APPLY_PATH", "indeed_apply.json"),
+            (approvals, "DATA_PATH", "pending_approvals.json"),
             (telegram_api, "_OFFSET_PATH", "telegram_offset.json"),
             (resume, "RESUMES_DIR", "resumes"),
             (store, "DATA_PATH", "linkedin_jobs.json"),

@@ -131,6 +131,7 @@ def notify_failure(job_id, detail, tag=TAG):
 
 class JobBoardViews:
     approval_keyboard = staticmethod(approval_keyboard)
+    uses_buttons = staticmethod(uses_buttons)
 
     def __init__(self, tag, source_name, callback_prefix):
         self.TAG = tag
