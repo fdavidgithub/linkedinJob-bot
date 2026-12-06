@@ -5,6 +5,7 @@ from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
 from bot.sources.base import CallbackRoute, JobSource
 from bot.sources.linkedin import answers, apply_form, client, store, views
+from bot.sources.jobboard.store import cross_source_duplicate_reason
 
 log = get_logger(__name__)
 
@@ -112,7 +113,8 @@ class JobBoardSource(JobSource):
         evaluation_config = section.get("evaluation") or {}
         counts = {"duplicates": 0, "filtered": 0, "low_score": 0, "queued": retried}
         for job in result.jobs:
-            if self.store.duplicate_reason(job, settings.dedupe_republished_days):
+            if (self.store.duplicate_reason(job, settings.dedupe_republished_days)
+                    or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
                 counts["duplicates"] += 1
                 continue
             matched, reason = job_filter.is_match(job, section.get("filters") or {}, now)
@@ -154,7 +156,8 @@ class JobBoardSource(JobSource):
         for job in result.jobs:
             if counts["sent"] >= section.get("max_per_cycle", 10):
                 break
-            if job["id"] in seen or self.store.duplicate_reason(job, settings.dedupe_republished_days):
+            if (job["id"] in seen or self.store.duplicate_reason(job, settings.dedupe_republished_days)
+                    or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
                 counts["duplicates"] += 1
                 continue
             seen.add(job["id"])

@@ -95,3 +95,29 @@ class JobStore:
     def set_last_search(self, ts, blocked_streak):
         with self._lock:
             _save(self.STATE_PATH, {"last_search": ts, "blocked_streak": blocked_streak})
+
+
+def cross_source_duplicate_reason(job, days, current_name):
+    """Find a recent matching company and title in another registered job board."""
+    from bot.sources.jobboard.source import JobBoardSource
+    from bot.sources.registry import ALL_SOURCES
+
+    candidate = fingerprint(job.get("company"), job.get("title"))
+    if not candidate:
+        return None
+    now = datetime.now(timezone.utc)
+    for source in ALL_SOURCES:
+        if not isinstance(source, JobBoardSource) or source.name == current_name:
+            continue
+        with source.store._lock:
+            records = _load(source.store.DATA_PATH)
+        for record in records.values():
+            try:
+                created = datetime.fromisoformat(record["created_at"])
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                if record.get("fingerprint") == candidate and (now - created).total_seconds() < days * 86400:
+                    return f"duplicate:{source.name}"
+            except (KeyError, TypeError, ValueError):
+                continue
+    return None
