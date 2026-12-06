@@ -1,0 +1,13 @@
+{
+  "keyboard": {
+    "inline_keyboard": [
+      [
+        {
+          "callback_data": "gpdone:gp-1",
+          "text": "✅ Já me candidatei"
+        }
+      ]
+    ]
+  },
+  "text": "<b>[Gupy]</b> 📝 Currículo pronto — candidatura manual\nhttps://company.gupy.io/job/1"
+}

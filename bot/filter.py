@@ -1,5 +1,6 @@
 """Filters for normalized job postings."""
 from datetime import date as date_type, datetime
+import unicodedata
 
 
 # Multipliers to a monthly amount; an unknown interval is assumed to be monthly already.
@@ -32,6 +33,13 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     if excluded_keyword(str(job.get("company") or ""), filters.get("exclude_companies") or []):
         return False, "empresa excluída"
     workplace = job.get("workplace_type")
+    locations = filters.get("locations") or []
+    if locations and workplace != "remote":
+        def normalize(value):
+            return "".join(c for c in unicodedata.normalize("NFKD", str(value).casefold()) if not unicodedata.combining(c))
+        location = normalize(job.get("location") or "")
+        if not any(normalize(value) in location for value in locations):
+            return False, "localização incompatível"
     accept_unknown = filters.get("accept_unknown_workplace", True)
     if filters.get("remote_only") and not (workplace == "remote" or workplace is None and accept_unknown):
         return False, "modalidade incompatível"

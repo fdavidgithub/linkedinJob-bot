@@ -73,6 +73,9 @@ class JobBoardSource(JobSource):
             return "email"
         return "manual"
 
+    def accept_job(self, job, settings, now):
+        return True
+
     def _requeue_notify_failed(self, section):
         """Send again the jobs already evaluated whose Telegram message failed (no new AI call)."""
         limit = section.get("max_per_cycle", 10)
@@ -113,6 +116,8 @@ class JobBoardSource(JobSource):
         evaluation_config = section.get("evaluation") or {}
         counts = {"duplicates": 0, "filtered": 0, "low_score": 0, "queued": retried}
         for job in result.jobs:
+            if not self.accept_job(job, settings, now):
+                continue
             if (self.store.duplicate_reason(job, settings.dedupe_republished_days)
                     or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
                 counts["duplicates"] += 1
@@ -154,6 +159,8 @@ class JobBoardSource(JobSource):
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
         for job in result.jobs:
+            if not self.accept_job(job, settings, datetime.now(timezone.utc)):
+                continue
             if counts["sent"] >= section.get("max_per_cycle", 10):
                 break
             if (job["id"] in seen or self.store.duplicate_reason(job, settings.dedupe_republished_days)

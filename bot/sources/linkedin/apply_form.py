@@ -41,6 +41,8 @@ _CLT_WORDS = r"clt|carteira assinada|carteira|efetivo"
 
 
 def contract_regime(job, label):
+    if str(job.get("employment_type") or "").casefold() in ("clt", "pj"):
+        return job["employment_type"].casefold()
     """Return "clt"/"pj" for the label first, then the job; None when unknown or ambiguous."""
     label_text = normalize_label(label or "")
     if re.search(rf"\b({_PJ_WORDS}|contract)\b", label_text):
