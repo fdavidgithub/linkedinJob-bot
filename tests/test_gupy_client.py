@@ -76,3 +76,43 @@ def test_gupy_regime_shows_only_matching_salary_expectation(monkeypatch):
     text, _ = GupySource().render_approval({"id": "gp-1", "title": "Dev", "employment_type": "clt"}, {})
     assert "Sua pretensão (CLT)" in text
     assert "Sua pretensão (PJ)" not in text
+
+
+def test_label_decides_before_structured_employment_type():
+    from bot.sources.linkedin.apply_form import contract_regime
+    assert contract_regime({"employment_type": "clt"}, "Pretensão PJ") == "pj"
+    assert contract_regime({"employment_type": "pj"}, "Pretensão CLT") == "clt"
+    assert contract_regime({"employment_type": "clt"}, "Pretensão salarial") == "clt"
+
+
+def test_gupy_retries_transient_error_once_after_15s():
+    from bot.sources.gupy import client
+    settings = client.build_settings({"gupy": {"search": {"keywords": ["python"]}}})
+    calls, sleeps = [], []
+    class Response:
+        def __init__(self, code, text=""):
+            self.status_code, self.text = code, text
+    html = Path("tests/fixtures/gupy_search.html").read_text(encoding="utf-8")
+    def get(url, timeout):
+        calls.append(url)
+        return Response(500) if len(calls) == 1 else Response(200, html)
+    result = client.search(settings, http_get=get, sleep=sleeps.append)
+    assert len(calls) == 2 and sleeps == [15] and result.jobs and not result.errors
+
+
+def test_gupy_retry_is_limited_to_one_and_skipped_when_blocked():
+    from bot.sources.gupy import client
+    settings = client.build_settings({"gupy": {"search": {"keywords": ["python"]}}})
+    sleeps, calls = [], []
+    class Response:
+        status_code = 500
+        text = ""
+    def get(url, timeout):
+        calls.append(url)
+        return Response()
+    result = client.search(settings, http_get=get, sleep=sleeps.append)
+    assert len(calls) == 2 and sleeps == [15] and len(result.errors) == 1 and not result.blocked
+    Response.status_code = 403
+    calls.clear(); sleeps.clear()
+    result = client.search(settings, http_get=get, sleep=sleeps.append)
+    assert len(calls) == 1 and sleeps == [] and result.blocked

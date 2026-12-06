@@ -86,32 +86,42 @@ def normalize_job(raw, now):
             "job_url": url, "application_url": None, "easy_apply": None}
 
 
-def search(settings, http_get=requests.get):
+RETRY_DELAY_SECONDS = 15
+
+
+def search(settings, http_get=requests.get, sleep=time.sleep):
     started = time.monotonic()
     result = SearchResult([], 0, 0, [], False, 0, 0.0)
     seen = set()
     for keyword in settings.keywords:
         result.queries += 1
-        try:
-            response = http_get("https://portal.gupy.io/job-search/term=" + quote(keyword, safe=""), timeout=30)
-            if response.status_code in (403, 429):
-                result.blocked = True
-                result.errors.append(f"HTTP {response.status_code}")
+        for attempt in range(2):
+            try:
+                response = http_get("https://portal.gupy.io/job-search/term=" + quote(keyword, safe=""), timeout=30)
+                if response.status_code in (403, 429):
+                    result.blocked = True
+                    result.errors.append(f"HTTP {response.status_code}")
+                    break
+                if response.status_code != 200:
+                    raise ValueError(f"HTTP {response.status_code}")
+                raw_jobs = _parse_page(response.text)
+                for raw in raw_jobs:
+                    job = normalize_job(raw, datetime.now(timezone.utc))
+                    if job is None:
+                        result.invalid += 1
+                    elif job["id"] in seen:
+                        result.duplicates_in_batch += 1
+                    else:
+                        seen.add(job["id"])
+                        result.jobs.append(job)
                 break
-            if response.status_code != 200:
-                raise ValueError(f"HTTP {response.status_code}")
-            raw_jobs = _parse_page(response.text)
-            for raw in raw_jobs:
-                job = normalize_job(raw, datetime.now(timezone.utc))
-                if job is None:
-                    result.invalid += 1
-                elif job["id"] in seen:
-                    result.duplicates_in_batch += 1
-                else:
-                    seen.add(job["id"])
-                    result.jobs.append(job)
-        except (ValueError, OSError, requests.RequestException) as exc:
-            log.warning("Gupy search failed: %s", exc)
-            result.errors.append(str(exc))
+            except (ValueError, OSError, requests.RequestException) as exc:
+                if attempt == 0:  # one retry for transient errors, never for blocks
+                    sleep(RETRY_DELAY_SECONDS)
+                    continue
+                log.warning("Gupy search failed: %s", exc)
+                result.errors.append(str(exc))
+        if result.blocked:
+            break
     result.duration_s = time.monotonic() - started
     return result
