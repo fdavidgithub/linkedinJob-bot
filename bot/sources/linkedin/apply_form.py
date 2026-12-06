@@ -205,11 +205,12 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
                 next_button.first.click(timeout=5000)
                 page.wait_for_timeout(500)
                 continue
+            before_submit = page.locator("body").inner_text().casefold()
             if not submit(page):
                 return Outcome("blocked", "Submit button not found")
             page.wait_for_timeout(1000)
             body = page.locator("body").inner_text().casefold()
-            if any(pattern in body for pattern in SUCCESS_PATTERNS):
+            if any(pattern in body and pattern not in before_submit for pattern in SUCCESS_PATTERNS):
                 return Outcome("applied")
             if page.locator('[aria-invalid="true"], :invalid').count():
                 return Outcome("failed", "Form validation failed")

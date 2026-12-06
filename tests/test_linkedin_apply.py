@@ -71,8 +71,9 @@ def test_run_application_confirmation_and_dry_run(monkeypatch):
         def count(self): return 0
         def inner_text(self): return self.text
     class Page:
+        submitted = False
         def goto(self, *a, **k): pass
-        def locator(self, selector): return Locator("thank you for applying" if selector == "body" else "")
+        def locator(self, selector): return Locator("thank you for applying" if selector == "body" and self.submitted else "")
         def get_by_role(self, *a, **k): return Locator()
         def wait_for_timeout(self, *a): pass
     class Context:
@@ -83,7 +84,11 @@ def test_run_application_confirmation_and_dry_run(monkeypatch):
     clicked = []
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
-    monkeypatch.setattr(apply_form, "submit", lambda page: clicked.append(True) or True)
+    def submit(page):
+        page.submitted = True
+        clicked.append(True)
+        return True
+    monkeypatch.setattr(apply_form, "submit", submit)
     assert apply_form.run_application(Browser(), "https://example.com", "/cv", {"email": "a@x"}, {}).status == "applied"
     clicked.clear()
     assert apply_form.run_application(Browser(), "https://example.com", "/cv", {"email": "a@x"}, {}, dry_run=True).status == "submitted_unconfirmed"
@@ -155,6 +160,27 @@ def test_no_confirmation_is_not_marked_applied(monkeypatch):
     class Locator:
         def count(self): return 0
         def inner_text(self): return "Review your submission"
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator()
+        def get_by_role(self, *a, **k): return Locator()
+        def wait_for_timeout(self, *a): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
+    monkeypatch.setattr(apply_form, "fill", lambda *args: None)
+    monkeypatch.setattr(apply_form, "submit", lambda page: True)
+    assert apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {}).status == "submitted_unconfirmed"
+
+
+def test_existing_thank_you_does_not_prove_submission(monkeypatch):
+    class Locator:
+        def count(self): return 0
+        def inner_text(self): return "Thank you for your interest"
     class Page:
         url = "https://external.example"
         def goto(self, *a, **k): pass
