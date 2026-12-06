@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import threading
 from pathlib import Path
 
 from docx import Document
@@ -10,6 +11,7 @@ from bot import ai_writer
 from bot.profile import profile_text
 
 RESUMES_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "linkedin", "resumes")
+_LOCK = threading.RLock()
 _NUMBERS = re.compile(r"\d+[\d.,]*%?")
 
 
@@ -73,10 +75,18 @@ def render_docx(content, profile, path):
             for item in profile[key]:
                 document.add_paragraph(" — ".join(str(v) for v in item.values() if v) if isinstance(item, dict) else str(item))
     document.core_properties.comments = json.dumps({"tailored": content.get("_tailored", False), "warnings": content.get("_warnings", []), "language": content.get("language", "pt")})
-    document.save(path)
+    with _LOCK:
+        temporary = str(path) + ".tmp"
+        document.save(temporary)
+        os.replace(temporary, path)
 
 
 def build_resume(job, profile, config, tailor=True):
+    with _LOCK:
+        return _build_resume(job, profile, config, tailor)
+
+
+def _build_resume(job, profile, config, tailor):
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(job["id"]))
     directory = Path(RESUMES_DIR) / safe_id
     directory.mkdir(parents=True, exist_ok=True)

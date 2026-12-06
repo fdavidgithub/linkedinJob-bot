@@ -21,3 +21,15 @@ def test_reuse_keeps_fallback_status(tmp_path, monkeypatch):
     assert not resume.build_resume(job, profile, {})["tailored"]
     monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *args: (_ for _ in ()).throw(AssertionError("called twice")))
     assert not resume.build_resume(job, profile, {})["tailored"]
+
+
+def test_document_is_published_atomically(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    operations = []
+    original = resume.os.replace
+    def replace(src, dest):
+        operations.append((str(src), str(dest)))
+        return original(src, dest)
+    monkeypatch.setattr(resume.os, "replace", replace)
+    result = resume.build_resume({"id": "li-99"}, {"name": "Ada", "positions": [], "skills": [], "contact": {}}, {}, tailor=False)
+    assert operations and operations[0][0].endswith(".tmp") and operations[0][1] == result["path"]
