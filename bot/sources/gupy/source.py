@@ -7,6 +7,7 @@ from bot.sources.jobboard.source import JobBoardSource
 
 class GupySource(JobBoardSource):
     name = section = "gupy"
+    display_name = "Gupy"
     tag = "<b>[Gupy]</b>"
     id_prefix = "gp-"
     callback_prefix = "gp"

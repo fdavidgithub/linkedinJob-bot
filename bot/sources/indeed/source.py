@@ -20,6 +20,7 @@ class _Client:
 
 class IndeedSource(JobBoardSource):
     name = section = "indeed"
+    display_name = "Indeed"
     tag = "<b>[Indeed]</b>"
     id_prefix = "in-"
     callback_prefix = "in"

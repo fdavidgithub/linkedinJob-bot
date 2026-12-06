@@ -16,6 +16,7 @@ class _Client:
 
 class GlassdoorSource(JobBoardSource):
     name = section = "glassdoor"
+    display_name = "Glassdoor"
     tag = "<b>[Glassdoor]</b>"
     id_prefix = "gd-"
     callback_prefix = "gd"

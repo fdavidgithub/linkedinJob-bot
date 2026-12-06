@@ -5,13 +5,14 @@ from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
 from bot.sources.base import CallbackRoute, JobSource
 from bot.sources.linkedin import answers, apply_form, client, store, views
-from bot.sources.jobboard.store import cross_source_duplicate_reason
+from bot.sources.jobboard.store import cross_source_duplicate_reason, fingerprint
 
 log = get_logger(__name__)
 
 
 class JobBoardSource(JobSource):
     name = "linkedin"
+    display_name = "LinkedIn"
     tag = views.TAG
     section = "linkedin"
     id_prefix = "li-"
@@ -55,7 +56,7 @@ class JobBoardSource(JobSource):
                 if raw and profile.parse_money(raw) is None:
                     log.warning("Invalid salary expectation setting: %s", name)
         except (self.client.ConfigError, profile.ProfileError) as exc:
-            log.error("LinkedIn source disabled: %s", exc)
+            log.error("%s source disabled: %s", self.display_name, exc)
             return False
         return True
 
@@ -110,7 +111,7 @@ class JobBoardSource(JobSource):
         streak = state.get("blocked_streak", 0) + 1 if result.blocked else 0
         self.store.set_last_search(now.isoformat(), streak)
         if result.blocked:
-            log.warning("LinkedIn search blocked (blocked_streak=%d); backing off before the next search", streak)
+            log.warning("%s search blocked (blocked_streak=%d); backing off before the next search", self.display_name, streak)
         person = profile.load_profile(config)
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
@@ -118,8 +119,10 @@ class JobBoardSource(JobSource):
         for job in result.jobs:
             if not self.accept_job(job, settings, now):
                 continue
-            if (self.store.duplicate_reason(job, settings.dedupe_republished_days)
-                    or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
+            duplicate = (self.store.duplicate_reason(job, settings.dedupe_republished_days)
+                         or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name))
+            if duplicate:
+                log.info("Skipping job %s: %s", job["id"], duplicate)
                 counts["duplicates"] += 1
                 continue
             matched, reason = job_filter.is_match(job, section.get("filters") or {}, now)
@@ -140,14 +143,14 @@ class JobBoardSource(JobSource):
             elif evaluation:
                 # Keep the paid evaluation: the next cycle re-sends without calling the AI again.
                 self.store.register(job, "notify_failed", extra={"evaluation": evaluation, "job": job})
-        log.info("LinkedIn search queries=%d results=%d invalid=%d batch_duplicates=%d errors=%d duration=%.2fs counts=%s", result.queries, len(result.jobs), result.invalid, result.duplicates_in_batch, len(result.errors), result.duration_s, counts)
+        log.info("%s search queries=%d results=%d invalid=%d batch_duplicates=%d errors=%d duration=%.2fs counts=%s", self.display_name, result.queries, len(result.jobs), result.invalid, result.duplicates_in_batch, len(result.errors), result.duration_s, counts)
 
     def simulate_cycle(self, config, seen, with_resume):
         settings = self.client.build_settings(config)
         result = self.search(settings)
         counts = {"seen": 0, "duplicates": 0, "filtered": 0, "low_score": 0, "sent": 0}
         if result.blocked:
-            log.warning("Dry run: LinkedIn search blocked, nothing evaluated (queries=%d errors=%d)", result.queries, len(result.errors))
+            log.warning("Dry run: %s search blocked, nothing evaluated (queries=%d errors=%d)", self.display_name, result.queries, len(result.errors))
             telegram_api.send_message(self.views.dry_run_blocked_text(result.errors))
             return counts
         if result.errors and not result.jobs:
@@ -158,16 +161,36 @@ class JobBoardSource(JobSource):
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
+        from bot.sources.registry import ALL_SOURCES
+        multi_source = sum(isinstance(source, JobBoardSource) and bool((config.get(source.section) or {}).get("enabled")) for source in ALL_SOURCES) > 1
         for job in result.jobs:
             if not self.accept_job(job, settings, datetime.now(timezone.utc)):
                 continue
             if counts["sent"] >= section.get("max_per_cycle", 10):
                 break
-            if (job["id"] in seen or self.store.duplicate_reason(job, settings.dedupe_republished_days)
+            impression = fingerprint(job.get("company"), job.get("title"))
+            today = datetime.now(timezone.utc).date()
+            fingerprint_key = f"fingerprint:{today.isoformat()}:{impression}" if multi_source and impression else None
+            recent_fingerprint = False
+            if fingerprint_key:
+                for marker in seen:
+                    if not isinstance(marker, str) or not marker.startswith("fingerprint:"):
+                        continue
+                    try:
+                        _, day, saved = marker.split(":", 2)
+                        recent_fingerprint = saved == impression and 0 <= (today - datetime.fromisoformat(day).date()).days < settings.dedupe_republished_days
+                    except ValueError:
+                        continue
+                    if recent_fingerprint:
+                        break
+            if (job["id"] in seen or recent_fingerprint
+                    or self.store.duplicate_reason(job, settings.dedupe_republished_days)
                     or cross_source_duplicate_reason(job, settings.dedupe_republished_days, self.name)):
                 counts["duplicates"] += 1
                 continue
             seen.add(job["id"])
+            if fingerprint_key is not None:
+                seen.add(fingerprint_key)
             counts["seen"] += 1
             matched, _ = job_filter.is_match(job, section.get("filters") or {}, datetime.now(timezone.utc))
             if not matched:
