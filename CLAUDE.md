@@ -45,8 +45,8 @@ docker compose logs -f
 
 **Testes (pytest) — rode antes de reiniciar o bot** (`pip install -r requirements-dev.txt`, depois
 `python -m pytest`). Nada toca rede, Playwright ou o `data/` real: `tests/conftest.py` isola `data/`
-num `tmp_path`, troca o Telegram por um fake que grava cada chamada (`requests.post`) e congela a
-data. `tests/snapshots/` guarda o texto/teclado exato das mensagens do Telegram — se um snapshot
+num `tmp_path`, troca o Telegram por um fake que grava cada chamada (`requests.post`) e troca
+`time.sleep` por no-op. `tests/snapshots/` guarda o texto/teclado exato das mensagens do Telegram — se um snapshot
 quebrar, é mudança visível pro usuário; só regrave (`UPDATE_SNAPSHOTS=1 python -m pytest`) quando a
 mudança for intencional, nunca pra "consertar" um refactor. O fixture `api` do conftest é o único
 ponto dos testes que sabe onde cada função mora. Não há linter nem build.
