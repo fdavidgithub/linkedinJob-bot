@@ -180,8 +180,15 @@ class Outcome:
     questions: list[dict] = field(default_factory=list)
 
 
-def run_application(browser, url, resume_path, facts, answers, dry_run=False, job=None, salaries=None):
+def run_application(browser, url, resume_path, facts, answers, dry_run=False, job=None, salaries=None, on_submit=None):
+    """Run the external form. `on_submit` is called right before the final submit click.
+
+    Statuses: applied, submitted_unconfirmed (clicked, no proof -- never retried or sent
+    to the manual path), failed (validation error, retryable), needs_answers, blocked
+    (nothing was submitted; falls back to the manual path).
+    """
     context = None
+    clicked = False
     try:
         context = browser.new_context()
         page = context.new_page()
@@ -217,7 +224,11 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
                 page.wait_for_timeout(500)
                 continue
             before_submit = page.locator("body").inner_text().casefold()
+            if on_submit:
+                on_submit()
+            clicked = True
             if not submit(page):
+                clicked = False
                 return Outcome("blocked", "Submit button not found")
             page.wait_for_timeout(1000)
             body = page.locator("body").inner_text().casefold()
@@ -228,7 +239,9 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
             return Outcome("submitted_unconfirmed", "Submission confirmation not found")
         return Outcome("blocked", "More than five form steps")
     except Exception as exc:
-        return Outcome("failed", str(exc))
+        if clicked:
+            return Outcome("submitted_unconfirmed", f"Error after submit click: {exc}")
+        return Outcome("blocked", str(exc))
     finally:
         if context is not None:
             context.close()

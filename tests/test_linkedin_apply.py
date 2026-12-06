@@ -312,3 +312,160 @@ def test_password_blocks_application_before_filling(monkeypatch):
         def new_context(self): return Context()
     monkeypatch.setattr(apply_form, "fill", lambda *args: (_ for _ in ()).throw(AssertionError("filled")))
     assert apply_form.run_application(Browser(), "https://external.example", "/cv", {}, {}).status == "blocked"
+
+
+def _browser_with_submit(monkeypatch, body_after, submit_raises=False):
+    class Locator:
+        def __init__(self, text=""): self.text = text
+        def count(self): return 0
+        def inner_text(self): return self.text
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator(body_after if selector == "body" else "")
+        def get_by_role(self, *a, **k): return Locator()
+        def wait_for_timeout(self, *a): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
+    monkeypatch.setattr(apply_form, "fill", lambda *args: None)
+    def submit(page):
+        if submit_raises:
+            raise RuntimeError("boom")
+        return True
+    monkeypatch.setattr(apply_form, "submit", submit)
+    return Browser()
+
+
+def test_error_after_submit_click_is_unconfirmed_not_manual(monkeypatch):
+    browser = _browser_with_submit(monkeypatch, "", submit_raises=True)
+    called = []
+    outcome = apply_form.run_application(browser, "https://external.example", "/cv", {"email": "a@x"}, {}, on_submit=lambda: called.append(1))
+    assert called and outcome.status == "submitted_unconfirmed"
+
+
+def test_error_before_submit_click_is_blocked(monkeypatch):
+    browser = _browser_with_submit(monkeypatch, "")
+    monkeypatch.setattr(apply_form, "fill", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert apply_form.run_application(browser, "https://external.example", "/cv", {"email": "a@x"}, {}).status == "blocked"
+
+
+def _queued(tmp_path, job_id="li-q", status="queued"):
+    from bot.sources.linkedin import store
+    job = {"id": job_id, "title": "Dev", "company": "Acme", "job_url": "https://linkedin.com/jobs/1"}
+    path = tmp_path / "cv.docx"
+    path.write_bytes(b"resume")
+    store.register(job, "applying")
+    answers.set_item(job_id, {"status": status, "rounds": 0, "resume_path": str(path), "application_url": "https://company.example/f", "questions": [], "job": job})
+    return job
+
+
+def _instance(monkeypatch):
+    from bot.sources.linkedin import source
+    monkeypatch.setattr(source.profile, "load_profile", lambda *a: {"name": "Ada", "contact": {}, "positions": []})
+    instance = source.LinkedInSource()
+    instance._browser = object()
+    return instance
+
+
+def test_manual_fallback_failure_is_retryable_and_not_marked_submitted(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import store, views
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("blocked", "CAPTCHA"))
+    monkeypatch.setattr(views, "send_manual_application", lambda *a, **k: False)
+    instance.tick({})
+    assert answers.get_item("li-q")["status"] == "manual_failed"
+    assert store.get("li-q")["status"] == "failed"
+    assert "retry:li-q" in str(telegram.last("sendMessage"))
+    instance.tick({})  # must not flip to submitted_unconfirmed
+    assert store.get("li-q")["status"] == "failed"
+    monkeypatch.setattr(views, "send_manual_application", lambda *a, **k: True)
+    from bot.sources.base import Callback
+    monkeypatch.setattr(Callback, "answer", lambda *a: None)
+    assert instance.retry_preparation(Callback(id="1", args=("li-q",), message={}, config={})) is not None
+    assert store.get("li-q")["status"] == "manual_pending"
+
+
+def test_validation_failure_is_retryable_automatic(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import store
+    from bot.sources.base import Callback
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("failed", "Form validation failed"))
+    instance.tick({})
+    assert answers.get_item("li-q")["status"] == "failed" and store.get("li-q")["status"] == "failed"
+    assert "retry:li-q" in str(telegram.last("sendMessage")) and not telegram.of("sendDocument")
+    monkeypatch.setattr(Callback, "answer", lambda *a: None)
+    assert instance.retry_preparation(Callback(id="1", args=("li-q",), message={}, config={}))
+    assert answers.get_item("li-q")["status"] == "queued"
+
+
+def test_only_submitting_items_become_unconfirmed(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import store
+    _queued(tmp_path, "li-a", "processing")
+    instance = _instance(monkeypatch)
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("applied"))
+    instance.tick({})
+    assert store.get("li-a")["status"] == "applied"
+    _queued(tmp_path, "li-b", "submitting")
+    instance.tick({})
+    assert store.get("li-b")["status"] == "submitted_unconfirmed"
+
+
+def test_submit_flag_is_persisted_before_click(monkeypatch, telegram, tmp_path):
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    seen = []
+    def run(*a, **k):
+        k["on_submit"]()
+        seen.append(answers.get_item("li-q")["status"])
+        return apply_form.Outcome("applied")
+    monkeypatch.setattr(apply_form, "run_application", run)
+    instance.tick({})
+    assert seen == ["submitting"]
+
+
+def test_question_with_many_options_is_free_text_and_matches_case_insensitive(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import views
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    options = [f"Country {i}" for i in range(150)]
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "Country", "options": options, "answer": None}]))
+    instance.tick({})
+    sent = telegram.last("sendMessage")
+    assert sent["reply_markup"].get("force_reply") and "Acme" in sent["text"] and "Dev" in sent["text"]
+    assert "Country 29" in sent["text"] and "Country 31" not in sent["text"]
+    question = answers.get_item("li-q")["questions"][0]
+    assert instance.handle_reply({"chat": {"id": 4242}, "text": "country 77", "reply_to_message": {"message_id": question["message_id"]}}, {})
+    assert answers.get_item("li-q")["questions"][0]["answer"] == "Country 77"
+
+
+def test_question_with_few_options_has_manual_button(telegram):
+    from bot.sources.linkedin import views
+    views.ask_question("li-1", {"qid": "1", "label": "Notice", "options": ["a", "b"]}, {"title": "Dev", "company": "Acme"})
+    rows = telegram.last("sendMessage")["reply_markup"]["inline_keyboard"]
+    assert rows[-1][0]["callback_data"] == "limanual:li-1"
+
+
+def test_question_not_delivered_is_reasked_then_manual(monkeypatch, telegram, tmp_path):
+    from bot.sources.linkedin import store, views
+    _queued(tmp_path)
+    instance = _instance(monkeypatch)
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "X", "options": [], "answer": None}]))
+    telegram.down = True
+    instance.tick({})
+    assert answers.get_item("li-q")["status"] == "waiting_answers"
+    telegram.down = False
+    instance.tick({})
+    assert answers.get_item("li-q")["questions"][0]["message_id"]
+    # permanent failure: capped, then manual path
+    _queued(tmp_path, "li-z")
+    monkeypatch.setattr(views, "ask_question", lambda *a, **k: None)
+    monkeypatch.setattr(views, "send_manual_application", lambda *a, **k: True)
+    for _ in range(8):
+        instance.tick({})
+    assert answers.get_item("li-z")["status"] == "manual"

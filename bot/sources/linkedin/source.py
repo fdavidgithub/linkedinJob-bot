@@ -171,18 +171,36 @@ class LinkedInSource(JobSource):
             answers.set_item(job_id, item)
             store.update_status(job_id, "manual_pending")
         else:
+            # Keep it retryable ("manual_failed"); never leave it in "processing".
+            item["status"] = "manual_failed"
+            answers.set_item(job_id, item)
+            store.update_status(job_id, "failed", "Manual package not delivered")
             views.notify_failure(job_id, "Não foi possível enviar o currículo.")
+
+    def _mark_submitting(self, job_id, item):
+        def mark():
+            item["status"] = "submitting"
+            answers.set_item(job_id, item)
+        return mark
 
     def tick(self, config):
         if self._browser is None:
             return
         for job_id, item in answers.get_queue().items():
-            if item.get("status") == "processing":
+            if item.get("status") == "submitting":
+                # The process died after the submit click was about to happen: unknown result.
                 item["status"] = "submitted_unconfirmed"
                 answers.set_item(job_id, item)
                 store.update_status(job_id, "submitted_unconfirmed")
                 telegram_api.send_message(f"{views.TAG} ⚠️ Envio interrompido; confira no site antes de tentar novamente.")
                 break
+            if item.get("status") == "processing":
+                # Never reached the submit click (it is persisted first): safe to run again.
+                item["status"] = "ready"
+                answers.set_item(job_id, item)
+            if item.get("status") == "waiting_answers":
+                self._ask_pending(job_id, item)
+                continue
             if item.get("status") not in ("queued", "ready"):
                 continue
             person = profile.load_profile(config)
@@ -192,7 +210,7 @@ class LinkedInSource(JobSource):
             facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
             item["status"] = "processing"
             answers.set_item(job_id, item)
-            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers(), job=item.get("job") or {}, salaries=profile.salary_expectations())
+            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers(), job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=self._mark_submitting(job_id, item))
             if outcome.status in ("applied", "submitted_unconfirmed"):
                 item["status"] = outcome.status
                 answers.set_item(job_id, item)
@@ -206,13 +224,47 @@ class LinkedInSource(JobSource):
                 else:
                     item["questions"] = outcome.questions
                     item["status"] = "waiting_answers"
-                    for question in item["questions"]:
-                        question["message_id"] = views.ask_question(job_id, question)
+                    item["ask_attempts"] = 0
                     answers.set_item(job_id, item)
                     store.update_status(job_id, "waiting_answers")
+                    self._ask_pending(job_id, item)
+            elif outcome.status == "failed":
+                # Validation error after the attempt: retry the automatic application.
+                item["status"] = "failed"
+                answers.set_item(job_id, item)
+                store.update_status(job_id, "failed", outcome.detail)
+                views.notify_failure(job_id, outcome.detail)
             else:
                 self._manual(job_id, item, outcome.detail)
             break
+
+    MAX_ASK_ATTEMPTS = 5
+
+    def _ask_pending(self, job_id, item):
+        """Send the questions that never reached Telegram; give up to manual after a few tries."""
+        pending = [q for q in item.get("questions", []) if not q.get("message_id") and not q.get("answer")]
+        for question in pending:
+            question["message_id"] = views.ask_question(job_id, question, item.get("job"))
+        if any(not q.get("message_id") for q in pending):
+            item["ask_attempts"] = item.get("ask_attempts", 0) + 1
+            log.warning("Could not send question to Telegram for %s (attempt %d)", job_id, item["ask_attempts"])
+            if item["ask_attempts"] >= self.MAX_ASK_ATTEMPTS:
+                self._manual(job_id, item, "Não foi possível enviar as perguntas do formulário.")
+                return
+        answers.set_item(job_id, item)
+
+    def retry_preparation(self, cb):
+        job_id, = cb.args
+        item = answers.get_item(job_id)
+        if not item or item.get("status") not in ("failed", "manual_failed"):
+            return super().retry_preparation(cb)
+        if item["status"] == "manual_failed":
+            self._manual(job_id, item, "Candidatura manual (nova tentativa).")
+            return "Reenviando o currículo...", "⏳ Reenviando..."
+        item["status"] = "queued"
+        answers.set_item(job_id, item)
+        store.update_status(job_id, "applying")
+        return "Tentando a candidatura de novo...", "⏳ Tentando de novo..."
 
     def _answer_question(self, job_id, qid, value):
         item = answers.get_item(job_id)
@@ -263,8 +315,10 @@ class LinkedInSource(JobSource):
         for job_id, item in answers.get_queue().items():
             if item.get("status") == "waiting_answers":
                 for question in item.get("questions", []):
-                    if reply and question.get("message_id") == reply and not question.get("options"):
-                        return self._answer_question(job_id, question["qid"], (message.get("text") or "").strip())
+                    if reply and question.get("message_id") == reply and not views.uses_buttons(question):
+                        typed = (message.get("text") or "").strip()
+                        match = next((o for o in question.get("options") or [] if str(o).casefold() == typed.casefold()), None)
+                        return self._answer_question(job_id, question["qid"], match or typed)
         return False
 
     def on_rejected(self, entry):

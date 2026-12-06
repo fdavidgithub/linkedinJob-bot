@@ -62,13 +62,33 @@ def send_manual_application(job, resume_path, detail=""):
     return bool(telegram_api.send_with_keyboard(text, telegram_api.single_button_keyboard("✅ Já me candidatei", f"lidone:{job['id']}")))
 
 
-def ask_question(job_id, question):
-    from bot import telegram_api
-    text = f"{TAG} Para a vaga {esc(job_id)}: {esc(question['label'])}"
+MAX_BUTTON_OPTIONS = 20
+MAX_LISTED_OPTIONS = 30
+
+
+def uses_buttons(question):
     options = question.get("options") or []
-    if options:
-        keyboard = {"inline_keyboard": [[{"text": str(option)[:64], "callback_data": f"liqa:{job_id}:{question['qid']}:{i}"}] for i, option in enumerate(options)]}
+    return 0 < len(options) <= MAX_BUTTON_OPTIONS
+
+
+def ask_question(job_id, question, job=None):
+    """Ask a missing form answer. Few options -> buttons; many or none -> typed reply."""
+    from bot import telegram_api
+    job = job or {}
+    header = f"{TAG} Vaga: <b>{esc(job.get('title') or job_id)}</b>"
+    if job.get("company"):
+        header += f" — {esc(job['company'])}"
+    text = f"{header}\n{esc(question['label'])}"
+    options = question.get("options") or []
+    if uses_buttons(question):
+        rows = [[{"text": str(option)[:64], "callback_data": f"liqa:{job_id}:{question['qid']}:{i}"}] for i, option in enumerate(options)]
+        rows.append([{"text": "📝 Fazer manualmente", "callback_data": f"limanual:{job_id}"}])
+        keyboard = {"inline_keyboard": rows}
     else:
+        if options:
+            listed = "\n".join(f"- {esc(str(option)[:80])}" for option in options[:MAX_LISTED_OPTIONS])
+            more = f"\n(+{len(options) - MAX_LISTED_OPTIONS} opções)" if len(options) > MAX_LISTED_OPTIONS else ""
+            text += f"\nResponda esta mensagem digitando uma das opções:\n{listed}{more}"
         keyboard = {"force_reply": True, "selective": True}
     return telegram_api.send_with_keyboard(text, keyboard)
 
