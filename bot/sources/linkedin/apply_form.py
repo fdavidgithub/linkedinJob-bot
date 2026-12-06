@@ -41,14 +41,15 @@ _CLT_WORDS = r"clt|carteira assinada|carteira|efetivo"
 
 
 def contract_regime(job, label):
-    if str(job.get("employment_type") or "").casefold() in ("clt", "pj"):
-        return job["employment_type"].casefold()
     """Return "clt"/"pj" for the label first, then the job; None when unknown or ambiguous."""
     label_text = normalize_label(label or "")
     if re.search(rf"\b({_PJ_WORDS}|contract)\b", label_text):
         return "pj"
     if re.search(rf"\b({_CLT_WORDS})\b", label_text):
         return "clt"
+    structured = str(job.get("employment_type") or "").casefold()
+    if structured in ("clt", "pj"):
+        return structured
     text = normalize_label(" ".join(str(job.get(k) or "") for k in ("employment_type", "title", "description")))
     is_pj = bool(re.search(rf"\b({_PJ_WORDS})\b", text))
     # Generic "contract" is only trusted from the structured employment type.
