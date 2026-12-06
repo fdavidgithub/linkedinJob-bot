@@ -23,5 +23,5 @@
       ]
     ]
   },
-  "text": "<b>[E-mail]</b> 📧 <b>E-mail pra enviar</b>\n<b>Para:</b> roberta@teste.com.br\n<b>Recrutador(a):</b> Roberta\n<b>Assunto:</b> Vaga Front End Sr.\n<b>Anexo:</b> nenhum (apinfo_jobs.email.anexo vazio)\n\n<b>E-mail:</b>\nOlá, Roberta!\nVaga: Vaga Front End Sr.\nPedro"
+  "text": "<b>[E-mail]</b> 📧 <b>E-mail pra enviar</b>\n<b>Para:</b> roberta@teste.com.br\n<b>Recrutador(a):</b> Roberta\n<b>Assunto:</b> Vaga Front End Sr.\n<b>Anexo:</b> nenhum (email_manual.anexo vazio)\n\n<b>E-mail:</b>\nOlá, Roberta!\nVaga: Vaga Front End Sr.\nPedro"
 }

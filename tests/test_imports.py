@@ -10,7 +10,7 @@ import sys
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENTRY_POINTS = ["main", "dry_run", "report", "portfolio", "import_cookies"]
+ENTRY_POINTS = ["main", "dry_run", "import_cookies"]
 
 
 @pytest.mark.parametrize("script", ENTRY_POINTS)
@@ -24,7 +24,7 @@ def test_script_importa(script):
     assert result.returncode == 0, result.stderr[-2000:]
 
 
-@pytest.mark.parametrize("module", ["bot.submitter", "bot.messages", "bot.notifier", "bot.approvals", "bot.sources.apinfo.source"])
+@pytest.mark.parametrize("module", ["bot.notifier", "bot.approvals", "bot.sources.registry"])
 def test_modulo_importa_primeiro(module):
     """Cada módulo importado sozinho, primeiro, num processo limpo (ordem de import expõe ciclos)."""
     result = subprocess.run(

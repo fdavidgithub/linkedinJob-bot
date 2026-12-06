@@ -42,6 +42,9 @@ def load_config() -> dict:
         return yaml.safe_load(f) or {}
 
 
+_warned_removed_sources: set[str] = set()
+
+
 def process_pending_approvals(fora_do_ar: frozenset[str] = frozenset()) -> None:
     """
     Resolve aprovações/rejeições já decididas no Telegram (decision gravada pelo
@@ -61,6 +64,11 @@ def process_pending_approvals(fora_do_ar: frozenset[str] = frozenset()) -> None:
     """
     for entry in approvals.get_decided_unresolved():
         source = registry.source_of(entry["project"])
+        if source is None:
+            if entry["project_id"] not in _warned_removed_sources:
+                log.warning("Skipping approval for removed source: %s", entry["project_id"])
+                _warned_removed_sources.add(entry["project_id"])
+            continue
         if source.name in fora_do_ar:
             continue
         try:
@@ -74,7 +82,6 @@ def _poll_interval(sources: list[JobSource], normal: int, urgent: int) -> float:
     try:
         if any(s.urgent() for s in sources):
             return urgent
-        # Ex: mensagens de clientes (99Freelas) querem checagem mais frequente que o normal.
         limites = [lim for s in sources if (lim := s.max_poll_interval())]
         return min([normal, *limites])
     except Exception as e:
@@ -186,7 +193,7 @@ def main() -> None:
     interval_max = int(os.environ.get("CHECK_INTERVAL_MAX_SECONDS", 420))
     approval_poll_interval = int(os.environ.get("APPROVAL_POLL_INTERVAL_SECONDS", 20))
     # Cadência do loop interno enquanto alguma fonte tem item com pressa (JobSource.urgent,
-    # ex: proposta promovida no 99Freelas — só o primeiro freelancer do projeto consegue).
+    # ex: item que precisa de resposta rápida).
     urgent_poll_interval = int(os.environ.get("URGENT_POLL_INTERVAL_SECONDS", 3))
 
     sources = registry.enabled_sources(config)

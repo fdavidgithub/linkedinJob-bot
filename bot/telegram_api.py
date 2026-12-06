@@ -4,7 +4,7 @@ chamadas HTTP, sem regra de negócio. Notificações ficam em notifier.py e nas 
 fonte (bot/sources/*/views.py); o roteamento de cliques em telegram_dispatcher.py.
 
 Falha sempre silenciosamente (só loga um warning): Telegram fora do ar nunca pode
-derrubar o ciclo do bot nem impedir o registro de uma proposta em storage.py.
+derrubar o ciclo do bot nem impedir o registro de uma vaga em bot/sources/linkedin/store.py.
 
 Não renomear pra telegram.py: com `python bot/main.py` a pasta bot/ fica no início do
 sys.path e o nome colidiria com o pacote de terceiros de mesmo nome (mesmo problema que já
@@ -21,7 +21,7 @@ from bot.logger_setup import get_logger
 
 log = get_logger(__name__)
 
-# Força IPv4 em todo HTTP via requests/urllib3 do processo (Telegram, GitHub, APinfo). Na
+# Força IPv4 em todo HTTP via requests/urllib3 do processo (Telegram, LinkedIn, SMTP). Na
 # rede do usuário o IPv6 está quebrado (confirmado 2026-09-25): api.telegram.org resolve
 # primeiro pro IPv6, a conexão espera o timeout inteiro (15s) antes de cair pro IPv4 —
 # cada chamada levava ~17s e, com o IPv4 oscilando, falhava com ConnectTimeoutError.

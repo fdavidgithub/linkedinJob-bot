@@ -27,11 +27,7 @@ def test_importa_so_os_cookies_do_site_escolhido(monkeypatch, tmp_path):
     assert validadas == [str(destino)]  # validou com a sessão recém-gravada
 
 
-def test_workana_tem_sessao_propria():
-    assert import_cookies.SITES["workana"].auth_state_path.endswith("workana_auth_state.json")
-    assert import_cookies.SITES["workana"].auth_state_path != import_cookies.AUTH_STATE_PATH
-
-
-def test_99freelas_continua_o_padrao():
-    assert import_cookies.SITES["99freelas"].auth_state_path == import_cookies.AUTH_STATE_PATH
-    assert import_cookies._convert_cookie({"name": "a", "value": "b", "domain": ".google.com"}) is None
+def test_linkedin_is_the_default_site():
+    assert list(import_cookies.SITES) == ["linkedin"]
+    assert import_cookies.SITES["linkedin"].auth_state_path.endswith("linkedin_auth_state.json")
+    assert import_cookies._convert_cookie({"name": "a", "value": "b", "domain": ".google.com"}, "linkedin.com") is None

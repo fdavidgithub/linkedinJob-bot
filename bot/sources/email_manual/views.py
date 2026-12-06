@@ -27,7 +27,7 @@ def approval_text(project: dict, email: dict) -> str:
         existe = os.path.isfile(anexo)
         info += f"<b>Anexo:</b> {esc(os.path.basename(anexo))}" + ("" if existe else " ⚠️ <b>arquivo não encontrado</b>") + "\n"
     else:
-        info += "<b>Anexo:</b> nenhum (apinfo_jobs.email.anexo vazio)\n"
+        info += "<b>Anexo:</b> nenhum (email_manual.anexo vazio)\n"
     return f"{info}\n<b>E-mail:</b>\n{esc(email['texto'])}"
 
 

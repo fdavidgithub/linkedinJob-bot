@@ -1,5 +1,5 @@
 """
-Contrato de uma fonte de vagas (99Freelas, GitHub, ...). O núcleo do bot — loop de
+Contrato de uma fonte de vagas (hoje LinkedIn e e-mail manual). O núcleo do bot — loop de
 main.py, portão de aprovação (approvals.py) e roteamento do Telegram
 (telegram_dispatcher.py) — só conversa com fontes por esta interface e nunca pergunta
 "qual fonte é essa?". Adicionar uma fonte nova = subclasse de JobSource + registrar em
@@ -52,9 +52,11 @@ class CallbackRoute:
 
 
 class JobSource(ABC):
-    name: ClassVar[str]           # gravado em project["source"] (ex: "99freelas")
-    tag: ClassVar[str]            # prefixo das mensagens no Telegram (ex: "<b>[99Freelas]</b>")
+    name: ClassVar[str]           # gravado em project["source"] (ex: "linkedin")
+    tag: ClassVar[str]            # prefixo das mensagens no Telegram (ex: "<b>[LinkedIn]</b>")
+    # May be overridden by a property for configuration-dependent sources.
     needs_browser: ClassVar[bool] = False
+    supports_dry_run: ClassVar[bool] = False
     editable_fields: ClassVar[tuple[EditableField, ...]] = ()
     # Sem message_id não há botão pra aprovar: True = não enfileira (tenta no próximo ciclo).
     require_message_id: ClassVar[bool] = False
@@ -72,6 +74,12 @@ class JobSource(ABC):
     @abstractmethod
     def run_cycle(self, config: dict) -> None:
         """Varredura (ritmo CHECK_INTERVAL_*): acha itens novos e pede aprovação. Nunca envia nada."""
+
+    def simulate_cycle(self, config: dict, seen: set[str], with_resume: bool) -> dict:
+        raise NotImplementedError
+
+    def delivered_outcome(self, entry: dict) -> str:
+        return "sent"
 
     def tick(self, config: dict) -> None:
         """Trabalho do loop interno (ritmo APPROVAL_POLL_INTERVAL_SECONDS), entre varreduras."""
@@ -146,12 +154,13 @@ class JobSource(ABC):
             self.on_deferred(entry, detail)
             approvals.resolve(project_id)
             return
-        notifier.finalize_approval_message(message_id, "sent" if success else "failed", "" if success else detail)
+        notifier.finalize_approval_message(message_id, self.delivered_outcome(entry) if success else "failed", "" if success else detail)
         self.on_delivered(entry, success, detail)
         if success:
             approvals.resolve(project_id)
         else:
-            approvals.mark_failed(project_id)
+            from bot.sources.registry import ALL_SOURCES  # lazy: registry imports the sources
+            approvals.mark_failed(project_id, purge_sources={source.name for source in ALL_SOURCES})
 
     def already_delivered(self, entry: dict) -> bool:
         """Proteção contra envio duplicado se o processo caiu entre o envio e o resolve."""

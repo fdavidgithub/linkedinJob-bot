@@ -28,3 +28,6 @@ logs/
 # via bot/import_cookies.py — nunca commitar, é sessão real da conta.
 *_json_*.json
 cookies*.json
+
+data/linkedin_*
+data/linkedin/

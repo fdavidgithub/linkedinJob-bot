@@ -1,0 +1,17 @@
+{
+  "keyboard": {
+    "inline_keyboard": [
+      [
+        {
+          "callback_data": "approve:li-evaluated",
+          "text": "✅ Tenho interesse"
+        },
+        {
+          "callback_data": "reject:li-evaluated",
+          "text": "❌ Descartar"
+        }
+      ]
+    ]
+  },
+  "text": "<b>[LinkedIn]</b> <b>Developer</b>\n<b>Empresa:</b> Acme\n<b>Fonte:</b> LinkedIn\n<b>Localização:</b> não informado\n<b>Modalidade:</b> não informado\n<b>Contratação:</b> não informado\n<b>Senioridade:</b> não informado\n<b>Salário:</b> não informado\n<b>Compatibilidade estimada:</b> 80/100 — Bom encaixe\n<b>Publicação:</b> não informada\n<b>Candidatura simplificada:</b> a confirmar\n<b>Link:</b> https://example.com\n<b>Pontos fortes:</b> Python\n<b>Lacunas:</b> Cloud\n\nPython"
+}

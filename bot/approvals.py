@@ -1,7 +1,7 @@
 """
-Fila de propostas prontas aguardando aprovação humana via Telegram (ver telegram_dispatcher.py e
+Fila de itens prontos (vaga LinkedIn, e-mail manual) aguardando aprovação humana via Telegram (ver telegram_dispatcher.py e
 JobSource.resolve_approval em bot/sources/base.py). Persiste em data/pending_approvals.json — mesmo padrão
-de escrita atômica (.tmp + os.replace) e lock de thread de storage.py.
+de escrita atômica (.tmp + os.replace) e lock de thread de bot/sources/linkedin/store.py.
 
 O campo "decision" é o que dá segurança contra crash: telegram_dispatcher grava a
 decisão aqui IMEDIATAMENTE ao receber o clique no Telegram, antes de qualquer interação
@@ -141,7 +141,7 @@ def approve_with_proposal(project_id: str, proposal: dict) -> bool:
     """
     Grava a proposta (com o valor/prazo digitados pelo usuário) E a decisão "approved" no
     mesmo lock — reply "valor prazo" a um pedido de valor manual (ver
-    Freelas99Source.handle_reply). Mesma proteção de update_proposal: False se a entrada não
+    uma fonte que peça valor digitado). Mesma proteção de update_proposal: False se a entrada não
     existir ou já tiver decisão gravada.
     """
     with _LOCK:
@@ -191,13 +191,15 @@ def get_open() -> list[dict]:
 _FAILED_RETENTION_DAYS = 7
 
 
-def mark_failed(project_id: str) -> None:
+def mark_failed(project_id: str, purge_sources: set[str] | None = None) -> None:
     """
     Envio aprovado que falhou em submitter.finalize_submission: em vez de remover a
     entrada (resolve), guarda com decision="failed" pra que o botão "🔄 Tentar de novo" da
     notificação de falha possa reenviar a MESMA proposta (com edições de oferta/prazo),
     sem remontar nada. Aproveita pra descartar falhas antigas (> _FAILED_RETENTION_DAYS)
-    que nunca foram retentadas, pra o arquivo não crescer pra sempre.
+    que nunca foram retentadas, pra o arquivo não crescer pra sempre — mas só de projetos
+    cujo `source` está em `purge_sources` (fontes registradas); entradas legadas ou sem
+    fonte nunca são apagadas (None = não apaga nada).
     """
     with _LOCK:
         data = _load()
@@ -210,7 +212,12 @@ def mark_failed(project_id: str) -> None:
         data = {
             pid: e
             for pid, e in data.items()
-            if not (e["decision"] == "failed" and e.get("decided_at") and datetime.fromisoformat(e["decided_at"]) < cutoff)
+            if not (
+                e["decision"] == "failed"
+                and e.get("decided_at")
+                and (e.get("project") or {}).get("source") in (purge_sources or ())
+                and datetime.fromisoformat(e["decided_at"]) < cutoff
+            )
         }
         _save(data)
 

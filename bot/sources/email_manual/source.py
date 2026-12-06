@@ -6,7 +6,7 @@ LinkedIn) e escreve no chat do bot principal
     Roberta Vaga Front End Sr. roberta@empresa.com.br   (sem vírgula: nome = 1ª palavra)
 
 → o bot manda uma prévia com "✅ Enviar"/"❌ Cancelar" e, no clique, envia o MESMO currículo
-da fonte APinfo (apinfo_jobs.email.anexo, com a mesma cópia oculta) com o texto de
+configurado em email_manual.anexo (com a cópia oculta de email_manual.copia_para_mim) com o texto de
 email_manual.texto do config.yaml. Sem histórico de envios (decisão do usuário).
 
 Não é uma fonte de vagas de verdade (não varre nada): é uma "fonte" só pra reaproveitar o
@@ -19,13 +19,35 @@ import time
 
 from bot import approvals, email_sender
 from bot.logger_setup import get_logger
-from bot.sources.apinfo.client import attachment_path
 from bot.sources.base import EditableField, JobSource
 from bot.sources.email_manual import views
-from bot.sources.github.source import DESTINATARIO, parse_email
 from bot.telegram_api import chat_id, esc
 
 log = get_logger(__name__)
+
+_EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def parse_email(raw: str) -> str | None:
+    novo = raw.strip()
+    return novo if _EMAIL_REGEX.match(novo) else None
+
+
+def _apply_email(email: dict, novo: str) -> str:
+    email["email_to"] = novo
+    email["email_editado"] = True
+    return f"Destinatário atualizado: {esc(novo)}"
+
+
+DESTINATARIO = EditableField(
+    code="e",
+    button="✏️ Editar destinatário",
+    prompt="Digite o e-mail de destino (ex: vagas@empresa.com):",
+    invalid_msg="Não entendi o e-mail. Responda de novo à mensagem anterior com o endereço de destino.",
+    parse=parse_email,
+    apply=_apply_email,
+)
+
 
 TEXTO_PADRAO = """Olá, {recrutador}, tudo bem?
 
@@ -136,15 +158,17 @@ class EmailManualSource(JobSource):
             # Chave desconhecida/chaves soltas no template — manda o texto como está.
             texto = template.strip()
         plain, html = email_sender.render_links(texto)
-        apinfo_email = (config.get("apinfo_jobs") or {}).get("email") or {}
+        legacy_email = (config.get("apinfo_jobs") or {}).get("email") or {}
+        manual_email = config.get("email_manual") or {}
+        email_config = {**legacy_email, **manual_email}
         return {
             "email_to": email_to,
             "assunto": assunto,
             "texto": plain,
-            # Só manda HTML se o template usa links [texto](url) — igual ao APinfo.
+            # Só manda HTML se o template usa links [texto](url) — só quando o texto tem links.
             "texto_html": html if plain != texto else None,
-            "anexo": attachment_path(apinfo_email.get("anexo")),
-            "bcc": os.environ.get("SMTP_USER") if apinfo_email.get("copia_para_mim") else None,
+            "anexo": email_sender.resolve_attachment_path(email_config.get("anexo")),
+            "bcc": os.environ.get("SMTP_USER") if email_config.get("copia_para_mim") else None,
         }
 
     def render_approval(self, project: dict, proposal: dict) -> tuple[str, dict]:

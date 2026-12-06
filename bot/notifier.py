@@ -8,7 +8,7 @@ cliques/respostas em telegram_dispatcher.py. Este módulo NÃO importa bot.sourc
 é que importam ele) — mantém o grafo de imports sem ciclo.
 
 Falha sempre silenciosamente (só loga um warning): notificação nunca deve derrubar o
-ciclo do bot nem impedir o registro da proposta em storage.py.
+ciclo do bot nem impedir o registro da vaga em bot/sources/linkedin/store.py.
 """
 import logging
 import os
@@ -25,7 +25,7 @@ def notify_activity(text: str, tag: str = "") -> None:
     """
     Log de atividade rotineira do bot pro Telegram (diferente de notify_bot_status, que só
     cobre transições de ciclo de vida). Desliga com ACTIVITY_LOG_TELEGRAM=false no .env.
-    `tag` é a tag de origem da fonte ("<b>[99Freelas]</b>", ver JobSource.tag) — mensagens
+    `tag` é a tag de origem da fonte ("<b>[Fonte]</b>", ver JobSource.tag) — mensagens
     sobre o bot em si (erros encaminhados) vão sem tag.
     """
     if os.environ.get("ACTIVITY_LOG_TELEGRAM", "true").strip().lower() in ("false", "0", "no", "off"):
@@ -96,12 +96,12 @@ _STATUS_TITLE = {
     "started": "Bot online",
     "stopped": "Bot parado",
     "stopped_error": "Bot caiu com erro fatal",
-    "auth_failed": "Falha ao autenticar no 99Freelas",
+    "auth_failed": "Falha de autenticação",
     "cycle_error": "Problema num ciclo (bot continua rodando)",
     "cycle_recovered": "Ciclo voltou ao normal",
     "reloaded": "Bot recarregado com o código novo",
-    "session_lost": "Sessão do 99Freelas caiu (bot continua rodando)",
-    "session_restored": "Sessão do 99Freelas de volta",
+    "session_lost": "Sessão caiu (bot continua rodando)",
+    "session_restored": "Sessão de volta",
     "source_disabled": "Fonte fora do ar (bot continua rodando)",
     "source_started": "Fonte de volta",
 }
@@ -145,6 +145,8 @@ def send_approval_message(text: str, keyboard: dict) -> int | None:
 
 _FINAL_LABELS = {
     "sent": "✅ Aprovada e enviada",
+    "manual": "📝 Currículo pronto — candidatura manual",
+    "queued": "⏳ Candidatura automática em andamento",
     "rejected": "❌ Rejeitada",
     "failed": "⚠️ Falha no envio",
     "deferred": "⏸️ Não enviada",

@@ -10,8 +10,7 @@ from bot.sources.email_manual.source import parse_request
 from tests.conftest import CHAT_ID
 
 CONFIG = {
-    "email_manual": {"texto": "Olá, {recrutador}!\nVaga: {assunto}\n{nome}"},
-    "apinfo_jobs": {"email": {"anexo": None, "copia_para_mim": True}},
+    "email_manual": {"texto": "Olá, {recrutador}!\nVaga: {assunto}\n{nome}", "anexo": None, "copia_para_mim": True},
 }
 
 
@@ -153,3 +152,13 @@ def test_duas_mensagens_no_mesmo_instante_tem_ids_diferentes(telegram, api):
     api.poll(CONFIG)
     ids = sorted(e["project_id"] for e in approvals.get_open())
     assert ids == ["me-1790000000000", "me-1790000000001"]
+
+
+def test_legacy_attachment_configuration_fallback(monkeypatch):
+    monkeypatch.setenv("SMTP_USER", "me@example.com")
+    source = source_module.EmailManualSource()
+    result = source._build_email("Ana", "Role", "a@example.com", {
+        "apinfo_jobs": {"email": {"anexo": "resume.docx", "copia_para_mim": True}}
+    })
+    assert result["anexo"].endswith("resume.docx")
+    assert result["bcc"] == "me@example.com"

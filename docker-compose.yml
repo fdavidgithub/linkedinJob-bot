@@ -1,7 +1,7 @@
 services:
   bot:
     build: .
-    container_name: 99freelas-bot
+    container_name: job-monitor-bot
     restart: unless-stopped
     # O /dev/shm padrão do Docker (64 MB) é pouco pro Chromium: abas travam ou o
     # navegador cai ("Target crashed") em páginas mais pesadas.

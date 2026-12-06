@@ -1,0 +1,50 @@
+# Versão do Projeto
+
+Este arquivo é a fonte de verdade da versão do projeto e deve ser mantido
+atualizado pelo agente conforme a skill `application-version`.
+
+## Versão Atual
+
+```text
+1.0.0
+```
+
+A versão começa em `0.0.1` quando este arquivo é criado. O histórico anterior
+do repositório não é reprocessado: a contagem vale a partir da criação deste
+arquivo.
+
+Este arquivo apenas registra a versão: ele não gera tag nem release
+automaticamente. Criar a tag ou a release correspondente no repositório é uma
+operação manual, feita pelo usuário.
+
+---
+
+## Padrão
+
+O projeto segue o [Semantic Versioning](https://semver.org/lang/pt-BR/)
+(`MAJOR.MINOR.PATCH`):
+
+| Componente | Quando incrementar                                                                 | Efeito nos demais        |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------ |
+| `MAJOR`    | Mudança incompatível com versões anteriores (API, contratos, esquema, comportamento) | Zera `MINOR` e `PATCH`   |
+| `MINOR`    | Nova funcionalidade compatível com versões anteriores                              | Zera `PATCH`             |
+| `PATCH`    | Todo merge de Pull Request ou commit direto na branch principal                     | —                        |
+
+Regras:
+
+- Cada merge de PR ou commit direto incrementa **exatamente um** componente.
+- Se a alteração justificar `MINOR` ou `MAJOR`, incrementa-se esse componente
+  em vez do `PATCH` (não os dois).
+- Todo incremento de `MINOR` ou `MAJOR` deve ser registrado no histórico abaixo,
+  com a justificativa.
+- Incrementos de `PATCH` não precisam de registro no histórico.
+
+---
+
+## Histórico de MINOR e MAJOR
+
+Registre do mais recente para o mais antigo.
+
+| Versão  | Data       | Tipo  | Justificativa                |
+| ------- | ---------- | ----- | ---------------------------- |
+| 1.0.0   | 2026-12-06 | MAJOR | Mudança incompatível: o bot deixou de ser um monitor de projetos do 99Freelas e virou o Job Monitor Bot. Saíram as fontes 99Freelas, Workana, GitHub e APinfo (com seus módulos, o portfólio e o esquema de config.yaml) e entrou a fonte LinkedIn via JobSpy, com perfil do export do LinkedIn, currículo `.docx` por vaga e novos campos de `.env` (pretensão salarial CLT/PJ). Configuração e comportamento do bot mudam: o `config.yaml` e o `.env` antigos não servem mais ao bot sem ajuste. Os dados históricos em `data/` foram preservados. |

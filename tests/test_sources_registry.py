@@ -9,36 +9,27 @@ from bot import approvals, main, notifier
 from bot.sources import registry
 from bot.sources.base import CallbackRoute, EditableField, JobSource
 from bot.telegram_dispatcher import TelegramDispatcher
-from tests.conftest import EMAIL_MANUAL, FREELAS99, GITHUB
+from tests.conftest import EMAIL_MANUAL
+from tests.fakes import _FonteFake
 
 
 def test_toda_fonte_registrada_e_completa():
-    nomes = [s.name for s in registry.ALL_SOURCES]
-    assert nomes == ["99freelas", "github", "apinfo", "workana", "email_manual"]
-    for source in registry.ALL_SOURCES:
-        assert source.tag.startswith("<b>[") and source.tag.endswith("]</b>")
-        codes = [f.code for f in source.editable_fields]
-        assert len(codes) == len(set(codes)) and all(len(c) == 1 for c in codes)
+    assert [source.name for source in registry.ALL_SOURCES] == ["linkedin", "email_manual"]
 
 
 def test_source_of():
-    assert registry.source_of({"source": "github"}) is GITHUB
-    assert registry.source_of({"source": "99freelas"}) is FREELAS99
-    assert registry.source_of({}) is FREELAS99  # entradas antigas, sem "source"
-    assert registry.source_of({"source": "desconhecida"}) is FREELAS99
+    assert registry.source_of({"source": "email_manual"}) is EMAIL_MANUAL
+    assert registry.source_of({}) is None
+    assert registry.source_of({"source": "99freelas"}) is None
 
 
 def test_source_for_id():
-    assert registry.source_for_id("gh-frontendbr/vagas#1") is GITHUB
     assert registry.source_for_id("me-1727600000000") is EMAIL_MANUAL
-    assert registry.source_for_id("785400") is FREELAS99
-    assert registry.source_for_id("qualquer-coisa") is FREELAS99
+    assert registry.source_for_id("785400") is None
 
 
 def test_enabled_sources():
-    assert registry.enabled_sources({}) == [FREELAS99]
-    assert registry.enabled_sources({"github_jobs": {"enabled": False}}) == [FREELAS99]
-    assert registry.enabled_sources({"github_jobs": {"enabled": True}}) == [FREELAS99, GITHUB]
+    assert registry.enabled_sources({}) == []
 
 
 def test_prefixo_de_callback_duplicado_quebra_na_inicializacao():
@@ -59,46 +50,6 @@ def test_nao_da_pra_instanciar_fonte_incompleta():
 
 
 # --- Uma fonte nova, fictícia, plugada no núcleo ----------------------------------------------
-
-
-class _FonteFake(JobSource):
-    name = "fake"
-    tag = "<b>[Fake]</b>"
-    editable_fields = (
-        EditableField(
-            code="v", button="✏️ Editar valor", prompt="Novo valor:", invalid_msg="Valor inválido.",
-            parse=lambda raw: raw.strip() or None,
-            apply=lambda proposal, valor: proposal.update(valor=valor) or f"Valor: {valor}",
-        ),
-    )
-
-    def __init__(self):
-        self.entregues, self.rejeitadas, self.cliques = [], [], []
-
-    def owns_id(self, project_id):
-        return project_id.startswith("fk-")
-
-    def run_cycle(self, config):
-        self.queue_for_approval({"id": "fk-1", "title": "Item fake"}, {"valor": "a"})
-
-    def render_approval(self, project, proposal):
-        keyboard = {"inline_keyboard": [
-            self.edit_buttons(project["id"]),
-            [{"text": "✅", "callback_data": f"approve:{project['id']}"}],
-        ]}
-        return f"{self.tag} {project['title']}: {proposal['valor']}", keyboard
-
-    def deliver(self, entry):
-        return True, "entregue"
-
-    def on_delivered(self, entry, success, detail):
-        self.entregues.append((entry["project_id"], entry["proposal"]["valor"], success))
-
-    def on_rejected(self, entry):
-        self.rejeitadas.append(entry["project_id"])
-
-    def callback_routes(self):
-        return {"fk": CallbackRoute(1, lambda cb: self.cliques.append(cb.args))}
 
 
 @pytest.fixture
@@ -251,3 +202,25 @@ def test_erro_no_tick_de_uma_fonte_nao_pula_as_outras(telegram):
 
     main.background_tick(Dispatcher(), [Quebrada(), Ok()], frozenset(), {})
     assert Ok.ticks == 1
+
+
+def test_manual_delivery_uses_source_label(telegram):
+    class Manual(_FonteFake):
+        def delivered_outcome(self, entry):
+            return "manual"
+
+    source = Manual()
+    source.run_cycle({})
+    approvals.record_decision("fk-1", "approved")
+    source.resolve_approval(approvals.get_decided_unresolved()[0])
+    label = telegram.last("editMessageReplyMarkup")["reply_markup"]["inline_keyboard"][0][0]["text"]
+    assert label == "📝 Currículo pronto — candidatura manual"
+
+
+def test_default_delivery_label_is_sent(telegram):
+    source = _FonteFake()
+    source.run_cycle({})
+    approvals.record_decision("fk-1", "approved")
+    source.resolve_approval(approvals.get_decided_unresolved()[0])
+    label = telegram.last("editMessageReplyMarkup")["reply_markup"]["inline_keyboard"][0][0]["text"]
+    assert label == "✅ Aprovada e enviada"
