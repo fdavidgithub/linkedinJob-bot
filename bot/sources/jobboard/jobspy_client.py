@@ -207,6 +207,9 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
                         result.errors.append(message)
                         break
                     delay = _RETRY_DELAYS[attempt] if attempt < len(_RETRY_DELAYS) else None
+                    if "location" in message.lower() and "not found" in message.lower():
+                        result.errors.append(message)  # a wrong location never fixes itself: no retry
+                        break
                     if isinstance(exc, ValueError) or delay is None or slept + delay > _MAX_SLEEP_SECONDS:
                         result.errors.append(message)
                         break

@@ -51,11 +51,14 @@ a busca é feita e como a candidatura é feita.
 
 - **Indeed:** o link externo vem direto da busca (só quando não é do próprio Indeed); o bot não
   lê a página da vaga, como faz no LinkedIn. Com `apply_by_email: true` e e-mail na vaga, a
-  candidatura é por e-mail, como no LinkedIn.
+  candidatura é por e-mail, como no LinkedIn. O JobSpy não distingue o salário informado pelo
+  empregador da estimativa do Indeed, então o filtro `min_salary` pode usar a estimativa quando a
+  vaga não informa salário.
 - **Glassdoor:** o salário que o Glassdoor **estima** (sem a vaga informar) aparece na mensagem
   como "(estimativa do Glassdoor)" e não é usado no filtro `min_salary`. Os campos
   `easy_apply_only` e `detect_easy_apply` não se aplicam (ficam desligados). Local que o Glassdoor
-  não reconhece vira erro da busca, sem bloquear a fonte.
+  não reconhece vira erro da busca, sem bloquear a fonte e sem nova tentativa; por isso
+  `search.locations` é obrigatório no Glassdoor (lista vazia é erro de configuração).
 - **Gupy:** consulta a página pública de busca da Gupy, que não é uma API oficial e pode mudar.
   Usa o User-Agent padrão do `requests`, sem login. Tem as limitações abaixo.
   - Só a **primeira página** de cada termo, com até 12 vagas. Para ver mais vagas, adicione
@@ -212,7 +215,7 @@ O `config.yaml` (fora do git) tem estas seções:
   - `application`: `auto_apply`, `apply_by_email` e `email_texto`.
 - **`indeed`** e **`glassdoor`**: mesmo formato de `linkedin` (`search`, `monitoring`, `filters`,
   `evaluation`, `max_per_cycle`, `application`; veja `config.example.yaml`). `search.country`
-  (default `brazil`) vai em `country_indeed`. No Glassdoor, `search.easy_apply_only` e
+  (default `brazil`) vai em `country_indeed`. No Glassdoor, `search.locations` é obrigatório e `search.easy_apply_only` e
   `search.detect_easy_apply` ficam desligados, e `application` não tem efeito (candidatura
   sempre manual). No Indeed, `application` funciona como no LinkedIn.
 - **`gupy`**: `search` (`keywords`, a lista de termos; `include_talent_pool`, default `false`),

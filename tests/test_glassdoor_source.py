@@ -8,7 +8,7 @@ from bot.sources.jobboard import jobspy_client
 def test_glassdoor_salary_estimate_and_manual():
     from bot.sources.glassdoor.source import GlassdoorSource
     source = GlassdoorSource()
-    settings = source.client.build_settings({"glassdoor": {"search": {"keywords": ["Python"]}}})
+    settings = source.client.build_settings({"glassdoor": {"search": {"keywords": ["Python"], "locations": ["Brasil"]}}})
     calls = []
     def scrape(**query):
         calls.append(query)
@@ -22,15 +22,28 @@ def test_glassdoor_salary_estimate_and_manual():
     assert source.application_channel(job, {}) == "manual"
 
 
-def test_glassdoor_missing_location_is_error_not_blocked():
+def test_glassdoor_requires_locations():
+    import pytest
     from bot.sources.glassdoor.source import GlassdoorSource
-    settings = GlassdoorSource().client.build_settings({"glassdoor": {"search": {"keywords": ["Python"]}}})
+    client = GlassdoorSource().client
+    for search in ({"keywords": ["Python"]}, {"keywords": ["Python"], "locations": []}):
+        with pytest.raises(client.ConfigError, match="locations"):
+            client.build_settings({"glassdoor": {"search": search}})
+    assert client.build_settings({"glassdoor": {"search": {"keywords": ["Python"], "locations": ["Brasil"]}}}).locations == ("Brasil",)
+
+
+def test_glassdoor_location_not_found_is_not_retried():
+    from bot.sources.glassdoor.source import GlassdoorSource
+    settings = GlassdoorSource().client.build_settings({"glassdoor": {"search": {"keywords": ["Python"], "locations": ["Nowhere", "Brasil"]}}})
+    calls, sleeps = [], []
     def scrape(**kwargs):
+        calls.append(kwargs["location"])
         frame = pd.DataFrame()
-        frame.attrs["errors"] = {"glassdoor": "location not found"}
+        frame.attrs["errors"] = {"glassdoor": "location 'Nowhere' not found"}
         return frame
-    result = jobspy_client.search(settings, scrape=scrape, sleep=lambda _: None)
-    assert result.errors and not result.blocked
+    result = jobspy_client.search(settings, scrape=scrape, sleep=sleeps.append)
+    assert calls == ["Nowhere", "Brasil"] and sleeps == []
+    assert len(result.errors) == 2 and not result.blocked
 
 
 def test_glassdoor_approval_snapshot(snapshot):

@@ -22,12 +22,14 @@ def salary_text(job):
     return f"{job.get('currency') or ''} {values} {job.get('salary_interval') or ''}".strip() + (" (estimativa do Glassdoor)" if job.get("salary_estimated") else "")
 
 
-def approval_text(job, evaluation, simulated=False, tag=TAG, source_name="LinkedIn", show_regime_expectation=False):
+def approval_text(job, evaluation, simulated=False, tag=TAG, source_name="LinkedIn", show_regime_expectation=False, detects_easy_apply=True):
     def value(key):
         limit = 400 if key == "job_url" else 180
         return truncate_escaped(esc(job.get(key) or "não informado"), limit)
     score = f"{esc(evaluation['score'])}/100 — {esc(evaluation['summary'])}" if evaluation else "avaliação indisponível"
     lines = [f"{tag} <b>{value('title')}</b>", f"<b>Empresa:</b> {value('company')}", f"<b>Fonte:</b> {esc(source_name)}", f"<b>Localização:</b> {value('location')}", f"<b>Modalidade:</b> {value('workplace_type')}", f"<b>Contratação:</b> {value('employment_type')}", f"<b>Senioridade:</b> {value('seniority')}", f"<b>Salário:</b> {esc(salary_text(job))}", f"<b>Compatibilidade estimada:</b> {score}", f"<b>Publicação:</b> {published_ago(job.get('published_at'), date.today())}", f"<b>Candidatura simplificada:</b> {'sim' if job.get('easy_apply') else 'a confirmar'}", f"<b>Link:</b> {value('job_url')}"]
+    if not detects_easy_apply:
+        del lines[-2]
     if show_regime_expectation or job.get("salary_min") is not None or job.get("salary_max") is not None:
         from bot.profile import salary_expectations, format_brl
         from bot.sources.linkedin.apply_form import contract_regime
@@ -42,13 +44,16 @@ def approval_text(job, evaluation, simulated=False, tag=TAG, source_name="Linked
     return prefix + truncate_escaped(esc(job.get("description") or ""), max(0, 4096 - len(prefix) - 40))
 
 
-def dry_run_blocked_text(errors, tag=TAG, source_name="LinkedIn"):
+DEFAULT_BLOCKED_HINT = ("Tente de novo mais tarde e considere reduzir <code>results_wanted</code> "
+                        "ou desligar <code>detect_easy_apply</code>.")
+
+
+def dry_run_blocked_text(errors, tag=TAG, source_name="LinkedIn", hint=DEFAULT_BLOCKED_HINT):
     joined = " ".join(errors or []).lower()
     code = next((c for c in ("429", "403") if c in joined), None)
     reason = f"erro {code}" if code else "bloqueio"
     return (f"[DRY RUN] {tag} ⚠️ O {source_name} limitou a busca ({reason}). Nenhuma vaga foi avaliada. "
-            "Tente de novo mais tarde e considere reduzir <code>results_wanted</code> "
-            "ou desligar <code>detect_easy_apply</code>.")
+            + hint)
 
 
 def dry_run_errors_text(error_count, tag=TAG):
@@ -133,17 +138,19 @@ class JobBoardViews:
     approval_keyboard = staticmethod(approval_keyboard)
     uses_buttons = staticmethod(uses_buttons)
 
-    def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False):
+    def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False, detects_easy_apply=True, blocked_hint=DEFAULT_BLOCKED_HINT):
         self.TAG = tag
         self.source_name = source_name
         self.callback_prefix = callback_prefix
         self.show_regime_expectation = show_regime_expectation
+        self.detects_easy_apply = detects_easy_apply
+        self.blocked_hint = blocked_hint
 
     def approval_text(self, job, evaluation, simulated=False):
-        return approval_text(job, evaluation, simulated, self.TAG, self.source_name, self.show_regime_expectation)
+        return approval_text(job, evaluation, simulated, self.TAG, self.source_name, self.show_regime_expectation, self.detects_easy_apply)
 
     def dry_run_blocked_text(self, errors):
-        return dry_run_blocked_text(errors, self.TAG, self.source_name)
+        return dry_run_blocked_text(errors, self.TAG, self.source_name, self.blocked_hint)
 
     def dry_run_errors_text(self, count):
         return dry_run_errors_text(count, self.TAG)

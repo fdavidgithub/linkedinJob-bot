@@ -10,6 +10,9 @@ class _Client:
 
     @staticmethod
     def build_settings(config):
+        locations = ((config.get("glassdoor") or {}).get("search") or {}).get("locations")
+        if not isinstance(locations, list) or not locations:
+            raise jobspy_client.ConfigError("Glassdoor requires a nonempty search.locations list")
         settings = jobspy_client.build_settings(config, "glassdoor", "glassdoor")
         return replace(settings, country=settings.country or "brazil", detect_easy_apply=False, easy_apply_only=False)
 
@@ -23,7 +26,8 @@ class GlassdoorSource(JobBoardSource):
     client = _Client
     store = store.JobStore(name)
     answers = answers.ApplyQueue(name)
-    views = views.JobBoardViews(tag, "Glassdoor", callback_prefix)
+    views = views.JobBoardViews(tag, "Glassdoor", callback_prefix, detects_easy_apply=False,
+                            blocked_hint="Tente de novo mais tarde e considere reduzir <code>results_wanted</code>.")
 
     def application_channel(self, job, config):
         job["application_url"] = None

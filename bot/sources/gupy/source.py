@@ -14,7 +14,8 @@ class GupySource(JobBoardSource):
     client = client
     store = store.JobStore(name)
     answers = answers.ApplyQueue(name)
-    views = views.JobBoardViews(tag, "Gupy", callback_prefix, show_regime_expectation=True)
+    views = views.JobBoardViews(tag, "Gupy", callback_prefix, show_regime_expectation=True, detects_easy_apply=False,
+                            blocked_hint="Tente de novo mais tarde e considere usar menos termos de busca.")
 
     def is_enabled(self, config):
         enabled = super().is_enabled(config)

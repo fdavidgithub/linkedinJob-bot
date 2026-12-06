@@ -7,7 +7,7 @@ from bot.telegram_dispatcher import TelegramDispatcher
 def test_four_sources_and_dry_run(monkeypatch, telegram, caplog):
     caplog.set_level("INFO")
     boards = [registry.source_of({"source": name}) for name in ("linkedin", "indeed", "glassdoor", "gupy")]
-    config = {name: {"enabled": True, "search": {"keywords": ["developer"]}} for name in ("linkedin", "indeed", "glassdoor", "gupy")}
+    config = {name: {"enabled": True, "search": {"keywords": ["developer"], "locations": ["Brasil"]}} for name in ("linkedin", "indeed", "glassdoor", "gupy")}
     calls = []
     for index, board in enumerate(boards):
         job = {"id": board.id_prefix + "1", "title": "Developer" if index in (1, 2) else "Role " + str(index), "company": "Acme", "job_url": "https://example.com/" + str(index)}
@@ -35,7 +35,7 @@ def test_four_sources_and_dry_run(monkeypatch, telegram, caplog):
 
 def test_dry_run_deduplicates_cross_source_and_sends_four_summaries(monkeypatch, telegram):
     boards = [registry.source_of({"source": name}) for name in ("linkedin", "indeed", "glassdoor", "gupy")]
-    config = {board.name: {"enabled": True, "search": {"keywords": ["developer"]}} for board in boards}
+    config = {board.name: {"enabled": True, "search": {"keywords": ["developer"], "locations": ["Brasil"]}} for board in boards}
     for index, board in enumerate(boards):
         job = {"id": board.id_prefix + "1", "title": "Developer" if index in (0, 1) else "Role " + str(index), "company": "Acme", "job_url": "https://example.com/" + str(index)}
         monkeypatch.setattr(board, "search", lambda settings, job=job: SearchResult([job], 0, 0, [], False, 1, 0))
