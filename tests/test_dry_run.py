@@ -25,3 +25,21 @@ def test_seen_is_persisted(tmp_path, monkeypatch):
     monkeypatch.setattr(dry_run, "SEEN_PATH", str(tmp_path / "seen.json"))
     dry_run.save_seen({"li-1"})
     assert dry_run.load_seen() == {"li-1"}
+
+
+def test_once_runs_one_cycle_without_delivery(monkeypatch, telegram):
+    import sys
+    from bot import email_sender
+    from bot.sources.linkedin import apply_form
+    job = client.normalize_row({"id": "li-2", "title": "Dev", "job_url": "https://example.com/2"}, datetime.now(timezone.utc))
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([job], 0, 0, [], False, 1, 0))
+    monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "skills": [], "positions": []})
+    monkeypatch.setattr(dry_run, "load_dotenv", lambda: None)
+    monkeypatch.setattr(dry_run.bot_main, "load_config", lambda: {"linkedin": {"enabled": True, "search": {"keywords": ["x"]}, "evaluation": {"enabled": False}}})
+    monkeypatch.setattr(sys, "argv", ["dry_run.py", "--once", "--no-resume"])
+    monkeypatch.setattr(email_sender, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("email sent")))
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: (_ for _ in ()).throw(AssertionError("applied")))
+    dry_run.main()
+    assert dry_run.load_seen() == {"li-2"}
+    assert any("[DRY RUN]" in p["text"] for p in telegram.of("sendMessage"))
+    assert store.get("li-2") is None

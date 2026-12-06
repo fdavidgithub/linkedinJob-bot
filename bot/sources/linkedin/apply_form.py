@@ -2,6 +2,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from bot.profile import format_brl, parse_money
 from bot.sources.linkedin.answers import normalize_label
@@ -176,6 +177,9 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
         page.goto(url, timeout=45000, wait_until="domcontentloaded")
         facts = {**facts, "resume": resume_path}
         for step in range(5):
+            host = (urlsplit(getattr(page, "url", url)).hostname or "").lower()
+            if host == "linkedin.com" or host.endswith(".linkedin.com"):
+                return Outcome("blocked", "LinkedIn applications must be completed manually")
             blocker = detect_blockers(page)
             if blocker:
                 return Outcome("blocked", blocker)

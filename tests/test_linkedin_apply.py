@@ -88,3 +88,16 @@ def test_run_application_confirmation_and_dry_run(monkeypatch):
     clicked.clear()
     assert apply_form.run_application(Browser(), "https://example.com", "/cv", {"email": "a@x"}, {}, dry_run=True).status == "submitted_unconfirmed"
     assert not clicked
+
+
+def test_external_redirect_to_linkedin_is_never_automated():
+    class Page:
+        url = "https://www.linkedin.com/jobs/view/123"
+        def goto(self, *a, **k): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    outcome = apply_form.run_application(Browser(), "https://external.example/apply", "/cv.docx", {}, {})
+    assert outcome.status == "blocked"
