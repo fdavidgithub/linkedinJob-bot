@@ -67,3 +67,21 @@ def test_approval_snapshot(snapshot):
 def test_approval_text_stays_within_telegram_limit():
     job = {"id": "li-9", "title": "A" * 5000, "company": "X" * 5000, "job_url": "https://example.com", "description": "<long>" * 2000}
     assert len(views.approval_text(job, None)) <= 4096
+
+
+def test_duplicates_are_not_evaluated_and_low_scores_are_recorded(monkeypatch, tmp_path):
+    from bot.sources.linkedin import source as module
+    (tmp_path / "Profile.csv").write_text("First Name,Last Name\nAda,Lovelace\n")
+    (tmp_path / "Positions.csv").write_text("Company Name,Title\nAcme,Dev\n")
+    config = {"profile": {"linkedin_export": str(tmp_path)}, "linkedin": {"enabled": True, "search": {"keywords": ["x"]}, "evaluation": {"min_score": 60}}}
+    old = client.normalize_row({"id": "li-old", "title": "Old", "company": "Acme", "job_url": "https://x/old"}, datetime.now(timezone.utc))
+    low = client.normalize_row({"id": "li-low", "title": "Junior", "company": "Other", "job_url": "https://x/low"}, datetime.now(timezone.utc))
+    store.register(old, "applied")
+    calls = []
+    monkeypatch.setattr(client, "search", lambda *a, **k: client.SearchResult([old, low], 0, 0, [], False, 1, 0))
+    monkeypatch.setattr(module.ai_writer, "evaluate_job", lambda job, *a: calls.append(job["id"]) or {"score": 20, "summary": "Low", "strengths": [], "gaps": []})
+    source = LinkedInSource()
+    source.is_enabled(config)
+    source.run_cycle(config)
+    assert calls == ["li-low"] and store.get("li-low")["status"] == "low_score"
+    assert approvals.get_pending("li-low") is None
