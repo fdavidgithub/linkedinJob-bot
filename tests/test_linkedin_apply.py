@@ -326,7 +326,9 @@ def _browser_with_submit(monkeypatch, body_after, submit_raises=False):
         def goto(self, *a, **k): pass
         def locator(self, selector): return Locator(body_after if selector == "body" else "")
         def get_by_role(self, *a, **k): return Locator()
-        def wait_for_timeout(self, *a): pass
+        def wait_for_timeout(self, *a):
+            if submit_raises:
+                raise RuntimeError("boom")  # error after the click returned
     class Context:
         def new_page(self): return Page()
         def close(self): pass
@@ -335,8 +337,6 @@ def _browser_with_submit(monkeypatch, body_after, submit_raises=False):
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
     def submit(page, form=None):
-        if submit_raises:
-            raise RuntimeError("boom")
         return True
     monkeypatch.setattr(apply_form, "submit", submit)
     return Browser()
@@ -438,7 +438,7 @@ def test_question_with_many_options_is_free_text_and_matches_case_insensitive(mo
     options = [f"Country {i}" for i in range(150)]
     monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "Country", "options": options, "answer": None}]))
     instance.tick({})
-    sent = telegram.last("sendMessage")
+    sent = telegram.of("sendMessage")[0]
     assert sent["reply_markup"].get("force_reply") and "Acme" in sent["text"] and "Dev" in sent["text"]
     assert "Country 29" in sent["text"] and "Country 31" not in sent["text"]
     question = answers.get_item("li-q")["questions"][0]
@@ -534,3 +534,54 @@ def test_salary_answer_with_other_answers_not_persisted():
     assert answers.get_answers() == {"notice period": "30 days"}
     assert answers.get_item("li-s")["status"] == "ready"
     assert "99.000" not in str(answers.get_item("li-s"))
+
+
+def test_click_that_raises_is_not_treated_as_submitted(monkeypatch):
+    class Locator:
+        def count(self): return 0
+        def inner_text(self): return "Review"
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator()
+        def get_by_role(self, *a, **k): return Locator()
+        def wait_for_timeout(self, *a): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    def timeout(page, form=None):
+        raise TimeoutError("click timeout")
+    monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
+    monkeypatch.setattr(apply_form, "fill", lambda *args: None)
+    monkeypatch.setattr(apply_form, "submit", timeout)
+    outcome = apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {})
+    assert outcome.status == "blocked" and "click timeout" in outcome.detail
+
+
+def test_old_manual_button_is_ignored_after_application_finished(monkeypatch, telegram, tmp_path):
+    from bot.sources.base import Callback
+    from bot.sources.linkedin import views
+    sent = []
+    monkeypatch.setattr(views, "send_manual_application", lambda *a, **k: sent.append(a) or True)
+    instance = _instance(monkeypatch)
+    for status in ("applied", "submitted_unconfirmed", "queued", "manual"):
+        _queued(tmp_path, "li-m", status)
+        notes = []
+        monkeypatch.setattr(Callback, "answer", lambda self, text="", *a, **k: notes.append(text))
+        instance._choose_manual(Callback(id="1", args=("li-m",), message={}, config={}))
+        assert not sent and answers.get_item("li-m")["status"] == status and notes == ["Essa candidatura já foi encaminhada."]
+    for status in ("waiting_answers", "manual_failed"):
+        _queued(tmp_path, "li-m", status)
+        instance._choose_manual(Callback(id="1", args=("li-m",), message={}, config={}))
+        assert answers.get_item("li-m")["status"] == "manual"
+        sent.clear()
+
+
+def test_free_text_question_offers_manual_button(telegram):
+    from bot.sources.linkedin import views
+    views.ask_question("li-1", {"qid": "1", "label": "Why us?", "options": []}, {"title": "Dev", "company": "Acme"})
+    messages = telegram.of("sendMessage")
+    assert messages[0]["reply_markup"].get("force_reply")
+    assert messages[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "limanual:li-1"

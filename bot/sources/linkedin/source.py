@@ -332,8 +332,10 @@ class LinkedInSource(JobSource):
     def _choose_manual(self, cb):
         job_id, = cb.args
         item = answers.get_item(job_id)
-        if item:
-            self._manual(job_id, item, "Candidatura manual solicitada.")
+        if not item or item.get("status") not in ("waiting_answers", "manual_failed"):
+            cb.answer("Essa candidatura já foi encaminhada.")
+            return
+        self._manual(job_id, item, "Candidatura manual solicitada.")
         cb.answer()
 
     def callback_routes(self):

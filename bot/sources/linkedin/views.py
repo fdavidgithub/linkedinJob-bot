@@ -90,6 +90,11 @@ def ask_question(job_id, question, job=None):
             more = f"\n(+{len(options) - MAX_LISTED_OPTIONS} opções)" if len(options) > MAX_LISTED_OPTIONS else ""
             text += f"\nResponda esta mensagem digitando uma das opções:\n{listed}{more}"
         keyboard = {"force_reply": True, "selective": True}
+        message_id = telegram_api.send_with_keyboard(text, keyboard)
+        if message_id:
+            # force_reply messages cannot carry inline buttons: offer the manual escape separately.
+            telegram_api.send_with_keyboard("Ou, se preferir, faça esta candidatura manualmente:", {"inline_keyboard": [[{"text": "📝 Fazer manualmente", "callback_data": f"limanual:{job_id}"}]]})
+        return message_id
     return telegram_api.send_with_keyboard(text, keyboard)
 
 

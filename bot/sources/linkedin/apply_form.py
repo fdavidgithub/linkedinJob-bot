@@ -256,11 +256,10 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
             before_submit = page.locator("body").inner_text().casefold()
             if on_submit:
                 on_submit()
-            clicked = True
             form = form_of(page, fills)
             if not (submit(page, form) if form is not None else submit(page)):
-                clicked = False
                 return Outcome("blocked", "Submit button not found")
+            clicked = True  # only after the click call returned: a click that raised did not submit
             page.wait_for_timeout(1000)
             body = page.locator("body").inner_text().casefold()
             if any(pattern in body and pattern not in before_submit for pattern in SUCCESS_PATTERNS):
