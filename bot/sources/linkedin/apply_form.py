@@ -17,10 +17,21 @@ FIELD_RULES = {
 }
 
 
+# Questions that merely mention a profile word ("How did you hear about us (LinkedIn)").
+_QUESTION_LIKE = re.compile(r"\b(how did you hear|where did you hear|como soube|como conheceu|experience|experiencia|years|anos)\b")
+
+
+def _has_phrase(text, phrase):
+    return re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text) is not None
+
+
 def classify_field(field):
     text = normalize_label(" ".join(str(field.get(k) or "") for k in ("label", "name", "autocomplete", "type")))
+    question_like = bool(_QUESTION_LIKE.search(normalize_label(str(field.get("label") or ""))))
     for key, phrases in FIELD_RULES.items():
-        if any(phrase in text for phrase in phrases):
+        if question_like and key != "salary_expectation":
+            continue
+        if any(_has_phrase(text, phrase) for phrase in phrases):
             return key
     return None
 
@@ -163,10 +174,29 @@ def fill(page, fills):
             element.fill(item["value"])
 
 
-def submit(page):
-    button = page.get_by_role("button", name=re.compile(r"^(submit|submit application|enviar|enviar candidatura|candidatar)$", re.I))
-    if not button.count():
-        button = page.locator('button[type="submit"], input[type="submit"]')
+SUBMIT_NAME = re.compile(r"^(submit|submit application|enviar|enviar candidatura|candidatar)$", re.I)
+
+
+def form_of(page, fills):
+    """The <form> that holds the first filled field, or None when it cannot be determined."""
+    for item in fills:
+        try:
+            form = page.locator(f'[data-jmb-idx="{item["idx"]}"]').first.locator("xpath=ancestor::form[1]")
+            if form.count():
+                return form
+        except Exception:
+            return None
+    return None
+
+
+def submit(page, form=None):
+    """Click the submit button of the filled form; never an arbitrary page-wide submit."""
+    if form is not None:
+        button = form.get_by_role("button", name=SUBMIT_NAME)
+        if not button.count():
+            button = form.locator('button[type="submit"], input[type="submit"]')
+    else:
+        button = page.get_by_role("button", name=SUBMIT_NAME)
     if not button.count():
         return False
     button.first.click(timeout=5000)
@@ -227,7 +257,8 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False, jo
             if on_submit:
                 on_submit()
             clicked = True
-            if not submit(page):
+            form = form_of(page, fills)
+            if not (submit(page, form) if form is not None else submit(page)):
                 clicked = False
                 return Outcome("blocked", "Submit button not found")
             page.wait_for_timeout(1000)

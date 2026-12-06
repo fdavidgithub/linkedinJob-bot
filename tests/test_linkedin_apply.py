@@ -1,3 +1,5 @@
+import pytest
+
 from bot.sources.linkedin import apply_form, answers
 
 
@@ -84,7 +86,7 @@ def test_run_application_confirmation_and_dry_run(monkeypatch):
     clicked = []
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
-    def submit(page):
+    def submit(page, form=None):
         page.submitted = True
         clicked.append(True)
         return True
@@ -173,7 +175,7 @@ def test_no_confirmation_is_not_marked_applied(monkeypatch):
         def new_context(self): return Context()
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
-    monkeypatch.setattr(apply_form, "submit", lambda page: True)
+    monkeypatch.setattr(apply_form, "submit", lambda page, form=None: True)
     assert apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {}).status == "submitted_unconfirmed"
 
 
@@ -194,7 +196,7 @@ def test_existing_thank_you_does_not_prove_submission(monkeypatch):
         def new_context(self): return Context()
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
-    monkeypatch.setattr(apply_form, "submit", lambda page: True)
+    monkeypatch.setattr(apply_form, "submit", lambda page, form=None: True)
     assert apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {}).status == "submitted_unconfirmed"
 
 
@@ -332,7 +334,7 @@ def _browser_with_submit(monkeypatch, body_after, submit_raises=False):
         def new_context(self): return Context()
     monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
     monkeypatch.setattr(apply_form, "fill", lambda *args: None)
-    def submit(page):
+    def submit(page, form=None):
         if submit_raises:
             raise RuntimeError("boom")
         return True
@@ -469,3 +471,32 @@ def test_question_not_delivered_is_reasked_then_manual(monkeypatch, telegram, tm
     for _ in range(8):
         instance.tick({})
     assert answers.get_item("li-z")["status"] == "manual"
+
+
+@pytest.mark.parametrize("label,expected", [
+    ("Ethnicity", None), ("Mobile app experience", None), ("How did you hear about us (LinkedIn, Indeed)", None),
+    ("Years of experience with Python", None), ("Como soube da vaga? LinkedIn", None), ("City", "city"),
+    ("Mobile phone", "phone"), ("LinkedIn profile", "linkedin"), ("Email address", "email"), ("Pretensão salarial", "salary_expectation"),
+])
+def test_field_classification_uses_word_boundaries(label, expected):
+    assert apply_form.classify_field({"label": label}) == expected
+
+
+def test_submit_stays_inside_the_filled_form():
+    class Empty:
+        def count(self): return 0
+    class Button:
+        clicked = False
+        def count(self): return 1
+        @property
+        def first(self): return self
+        def click(self, timeout=None): Button.clicked = True
+    class Form:
+        def get_by_role(self, *a, **k): return Empty()
+        def locator(self, selector): return Button()
+    class Page:
+        def get_by_role(self, *a, **k): return Empty()
+        def locator(self, selector): raise AssertionError("page-wide fallback used")
+    assert apply_form.submit(Page(), Form())
+    assert Button.clicked
+    assert not apply_form.submit(Page())  # no form and no named button: do not click arbitrary submit
