@@ -127,7 +127,7 @@ def telegram(monkeypatch) -> FakeTelegram:
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path, telegram):
     for key in list(os.environ):
-        if key.startswith(("SMTP_", "EMAIL_", "GITHUB_", "TELEGRAM_", "PORTFOLIO_", "APINFO_")):
+        if key.startswith(("SMTP_", "EMAIL_", "GITHUB_", "TELEGRAM_", "PORTFOLIO_", "APINFO_", "SALARY_")):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "TOKEN")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT_ID)

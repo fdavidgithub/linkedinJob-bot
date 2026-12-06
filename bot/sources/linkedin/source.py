@@ -37,6 +37,11 @@ class LinkedInSource(JobSource):
         try:
             client.build_settings(self._config)
             profile.load_profile(self._config)
+            import os
+            for name in ("SALARY_EXPECTATION_CLT", "SALARY_EXPECTATION_PJ"):
+                raw = os.environ.get(name)
+                if raw and profile.parse_money(raw) is None:
+                    log.warning("Invalid salary expectation setting: %s", name)
         except (client.ConfigError, profile.ProfileError) as exc:
             log.error("LinkedIn source disabled: %s", exc)
             return False
@@ -153,7 +158,7 @@ class LinkedInSource(JobSource):
             facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
             item["status"] = "processing"
             answers.set_item(job_id, item)
-            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers())
+            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers.get_answers(), job=item.get("job") or {}, salaries=profile.salary_expectations())
             if outcome.status in ("applied", "submitted_unconfirmed"):
                 item["status"] = outcome.status
                 answers.set_item(job_id, item)

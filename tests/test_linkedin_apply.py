@@ -55,7 +55,7 @@ def test_tick_retries_after_answer(monkeypatch, telegram, tmp_path):
     instance._browser = object()
     monkeypatch.setattr(source.profile, "load_profile", lambda config: {"name": "Ada", "contact": {}, "positions": []})
     outcomes = iter([apply_form.Outcome("needs_answers", questions=[{"qid": "1", "label": "Notice", "options": [], "answer": None}]), apply_form.Outcome("applied")])
-    monkeypatch.setattr(apply_form, "run_application", lambda *a: next(outcomes))
+    monkeypatch.setattr(apply_form, "run_application", lambda *a, **k: next(outcomes))
     instance.tick({})
     question = answers.get_item("li-7")["questions"][0]
     assert answers.get_item("li-7")["status"] == "waiting_answers"

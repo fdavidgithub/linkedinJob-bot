@@ -98,7 +98,10 @@ def _job_response(job, profile_text, config, system_prompt, tokens):
     provider = resolve_provider(config)
     if provider is None:
         return None
-    prompt = (f"Profile:\n{profile_text}\n<job_posting>\n"
+    from bot.profile import salary_expectations, format_brl
+    salaries = salary_expectations() if system_prompt.startswith(_JOB_SYSTEM_PROMPT) else {}
+    salary_line = ", ".join(f"{key.upper()}: {format_brl(value)}" for key, value in salaries.items() if value is not None)
+    prompt = (f"Profile:\n{profile_text}\nSalary expectations: {salary_line}\n<job_posting>\n"
               f"Job title: {job.get('title') or ''}\n{str(job.get('description') or '')[:12000]}\n</job_posting>")
     try:
         response = provider[0](prompt, provider[1], system_prompt=system_prompt, max_tokens=tokens)

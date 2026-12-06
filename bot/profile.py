@@ -86,3 +86,24 @@ def profile_text(profile: dict) -> str:
     for key in ("education", "languages", "certifications", "projects"):
         parts.append(f"{key}: {profile.get(key, [])}")
     return "\n".join(parts)
+
+
+def parse_money(raw) -> float | None:
+    import re
+    if raw is None or not isinstance(raw, str):
+        return None
+    value = raw.strip()
+    if not value or not re.fullmatch(r"(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?", value):
+        return None
+    try:
+        return float(value.replace(".", "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def salary_expectations(env=os.environ) -> dict:
+    return {"clt": parse_money(env.get("SALARY_EXPECTATION_CLT")), "pj": parse_money(env.get("SALARY_EXPECTATION_PJ"))}
+
+
+def format_brl(value) -> str:
+    return "R$ " + f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")

@@ -3,9 +3,11 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from bot.profile import format_brl, parse_money
 from bot.sources.linkedin.answers import normalize_label
 
 FIELD_RULES = {
+    "salary_expectation": ("pretensao salarial", "expectativa salarial", "remuneracao pretendida", "salario desejado", "salary expectation", "desired salary", "expected salary", "compensation expectation"),
     "email": ("email", "e mail"), "phone": ("telefone", "celular", "phone", "mobile"),
     "first_name": ("first name", "primeiro nome", "given name"), "last_name": ("last name", "sobrenome", "family name"),
     "full_name": ("full name", "nome completo", "your name"), "linkedin": ("linkedin",),
@@ -22,7 +24,43 @@ def classify_field(field):
     return None
 
 
-def plan(fields, facts, answers):
+def contract_regime(job, label):
+    def identify(text):
+        text = normalize_label(text)
+        if re.search(r"\b(pj|pessoa juridica|contractor|contract)\b", text):
+            return "pj"
+        if re.search(r"\b(clt|carteira|efetivo)\b", text):
+            return "clt"
+        return None
+    return identify(label or "") or identify(" ".join(str(job.get(k) or "") for k in ("employment_type", "title", "description")))
+
+
+def _salary_value(item, job, salaries):
+    regime = contract_regime(job, item.get("label") or "")
+    kind = item.get("type", "text").lower()
+    if not regime:
+        if kind in ("number", "select", "radio"):
+            return None
+        parts = [f"{key.upper()}: {format_brl(salaries[key])}" for key in ("clt", "pj") if salaries.get(key) is not None]
+        return " / ".join(parts) or None
+    value = salaries.get(regime)
+    if value is None:
+        return None
+    if kind in ("select", "radio"):
+        for option in item.get("options") or []:
+            matches = re.findall(r"\d[\d.,]*", option)
+            values = [parse_money(v.rstrip(".,")) for v in matches]
+            values = [v for v in values if v is not None]
+            if len(values) >= 2 and values[0] <= value <= values[1]:
+                return option
+        return None
+    if kind == "number":
+        return str(int(value))
+    return format_brl(value)
+
+
+def plan(fields, facts, answers, job=None, salaries=None):
+    job, salaries = job or {}, salaries or {}
     fills, questions, blockers = [], [], []
     for item in fields:
         label = item.get("label") or item.get("name") or "Field"
@@ -40,7 +78,11 @@ def plan(fields, facts, answers):
             else:
                 continue
         else:
-            value = answers.get(normalize_label(label)) or facts.get(classify_field(item))
+            classification = classify_field(item)
+            if classification == "salary_expectation":
+                value = _salary_value(item, job, salaries) or answers.get(normalize_label(label))
+            else:
+                value = answers.get(normalize_label(label)) or facts.get(classification)
         options = item.get("options") or []
         if value and options and str(value).casefold() not in [str(x).casefold() for x in options]:
             value = None
@@ -126,7 +168,7 @@ class Outcome:
     questions: list[dict] = field(default_factory=list)
 
 
-def run_application(browser, url, resume_path, facts, answers, dry_run=False):
+def run_application(browser, url, resume_path, facts, answers, dry_run=False, job=None, salaries=None):
     context = None
     try:
         context = browser.new_context()
@@ -140,7 +182,7 @@ def run_application(browser, url, resume_path, facts, answers, dry_run=False):
             fields = open_form(page)
             if not fields:
                 return Outcome("blocked", "Application form not found")
-            fills, questions, blockers = plan(fields, facts, answers)
+            fills, questions, blockers = plan(fields, facts, answers, job=job, salaries=salaries)
             if blockers:
                 return Outcome("blocked", "; ".join(blockers))
             if questions:
