@@ -185,7 +185,8 @@ O bot roda um loop `while True` em `bot/main.py`, dormindo um intervalo aleatór
 - `filter.py` — `is_match(job, filters, now)` → `(bool, motivo)`: idade máxima, `require_all`,
   `require_any`, `exclude_keywords`, `exclude_companies`, `remote_only` (+ `accept_unknown_workplace`),
   `workplace_types`, `employment_types`, `seniority`, `min_salary` (só quando a vaga informa salário e a
-  moeda bate). Lista vazia/`null` = não filtra. Sem IA.
+  moeda bate; normalizado pra mensal conforme `salary_interval`, desconhecido = mensal). Idade máxima em dias
+  inteiros (`published_at` é só data). Lista vazia/`null` = não filtra. Sem IA.
 - `email_sender.py` — SMTP (`SMTP_*`, `EMAIL_FROM`, `EMAIL_FROM_NAME`): `send(to, subject, body, attachment,
   body_html, bcc)` → `(ok, detalhe)`, nunca levanta exceção. `render_links` gera a versão HTML de
   `[texto](url)`.

@@ -1,5 +1,9 @@
 """Filters for normalized job postings."""
-from datetime import datetime, timezone
+from datetime import date as date_type, datetime
+
+
+# Multipliers to a monthly amount; an unknown interval is assumed to be monthly already.
+_MONTHLY_FACTOR = {"yearly": 1 / 12, "hourly": 160, "daily": 21, "weekly": 4.33}
 
 
 def excluded_keyword(text: str, keywords: list[str]) -> str | None:
@@ -12,10 +16,9 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     date = job.get("published_at")
     if filters.get("max_age_hours") and date:
         try:
-            published = datetime.fromisoformat(date.replace("Z", "+00:00"))
-            if published.tzinfo is None:
-                published = published.replace(tzinfo=timezone.utc)
-            if (now - published).total_seconds() > filters["max_age_hours"] * 3600:
+            # published_at is a calendar date: compare whole days, never drop today/yesterday.
+            age_days = (now.date() - date_type.fromisoformat(str(date)[:10])).days
+            if age_days * 24 > filters["max_age_hours"] + 24:
                 return False, "vaga antiga"
         except (ValueError, TypeError):
             pass
@@ -42,6 +45,8 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     minimum = filters.get("min_salary")
     currency = filters.get("min_salary_currency")
     salary = job.get("salary_max") or job.get("salary_min")
+    if salary is not None:
+        salary *= _MONTHLY_FACTOR.get(str(job.get("salary_interval") or "").casefold(), 1)
     if minimum is not None and salary is not None and currency and str(currency).casefold() == str(job.get("currency") or "").casefold() and salary < minimum:
         return False, "salário abaixo do mínimo"
     return True, ""

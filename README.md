@@ -154,7 +154,9 @@ O `config.yaml` (fora do git) tem estas seções:
   - `monitoring`: `interval_minutes` (mínimo efetivo de 15) e `dedupe_republished_days`;
   - `filters`: `max_age_hours`, `require_all`, `require_any`, `exclude_keywords`,
     `exclude_companies`, `remote_only`, `accept_unknown_workplace`, `workplace_types`,
-    `employment_types`, `seniority`, `min_salary` e `min_salary_currency`;
+    `employment_types`, `seniority`, `min_salary` (valor mensal; salários anuais/por hora/dia/semana
+    são convertidos) e `min_salary_currency`. `max_age_hours` compara dias inteiros (a data de
+    publicação não tem hora): vaga de hoje ou de ontem nunca é descartada por um limite de 24h;
   - `evaluation`: `enabled` e `min_score`;
   - `max_per_cycle`: quantas vagas viram pedido de aprovação por varredura. As que passam do
     limite não são registradas, então aparecem de novo na próxima busca;
