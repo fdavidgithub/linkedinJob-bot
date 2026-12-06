@@ -121,3 +121,52 @@ def test_redirect_after_open_form_is_blocked_before_filling(monkeypatch):
     monkeypatch.setattr(apply_form, "fill", lambda *a: (_ for _ in ()).throw(AssertionError("unsafe fill")))
     outcome = apply_form.run_application(Browser(), "https://external.example", "/cv.docx", {"email": "a@b"}, {})
     assert outcome.status == "blocked"
+
+
+def test_questions_from_options_are_saved_and_ready(monkeypatch):
+    from bot.sources.linkedin.source import LinkedInSource
+    from bot.sources.base import Callback
+    answers.set_item("li-4", {"status": "waiting_answers", "questions": [{"qid": "3", "label": "Notice", "options": ["Now", "30 days"], "answer": None}]})
+    source = LinkedInSource()
+    monkeypatch.setattr(Callback, "answer", lambda *a: None)
+    source._option(Callback(id="1", args=("li-4", "3", "1"), message={}, config={}))
+    assert answers.get_item("li-4")["status"] == "ready"
+    assert answers.get_answers()["notice"] == "30 days"
+
+
+def test_manual_done_callback_marks_application(monkeypatch):
+    from bot.sources.linkedin.source import LinkedInSource
+    from bot.sources.linkedin import store
+    from bot.sources.base import Callback
+    store.register({"id": "li-8", "job_url": "https://x", "title": "Dev"}, "manual_pending")
+    monkeypatch.setattr(Callback, "answer", lambda *a: None)
+    LinkedInSource()._done(Callback(id="1", args=("li-8",), message={}, config={}))
+    assert store.get("li-8")["status"] == "applied_manually"
+
+
+def test_already_delivered_status_blocks_resending():
+    from bot.sources.linkedin.source import LinkedInSource
+    from bot.sources.linkedin import store
+    store.register({"id": "li-8", "job_url": "https://x", "title": "Dev"}, "manual_pending")
+    assert LinkedInSource().already_delivered({"project_id": "li-8"})
+
+
+def test_no_confirmation_is_not_marked_applied(monkeypatch):
+    class Locator:
+        def count(self): return 0
+        def inner_text(self): return "Review your submission"
+    class Page:
+        url = "https://external.example"
+        def goto(self, *a, **k): pass
+        def locator(self, selector): return Locator()
+        def get_by_role(self, *a, **k): return Locator()
+        def wait_for_timeout(self, *a): pass
+    class Context:
+        def new_page(self): return Page()
+        def close(self): pass
+    class Browser:
+        def new_context(self): return Context()
+    monkeypatch.setattr(apply_form, "open_form", lambda page: [{"idx": 0, "type": "email", "label": "Email", "required": True}])
+    monkeypatch.setattr(apply_form, "fill", lambda *args: None)
+    monkeypatch.setattr(apply_form, "submit", lambda page: True)
+    assert apply_form.run_application(Browser(), "https://external.example", "/cv", {"email": "a@x"}, {}).status == "submitted_unconfirmed"

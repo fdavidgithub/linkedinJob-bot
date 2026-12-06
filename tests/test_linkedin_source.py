@@ -62,3 +62,8 @@ def test_blocked_search_extends_backoff(monkeypatch, tmp_path):
 def test_approval_snapshot(snapshot):
     job = {"id": "li-1", "title": "Dev <script>", "company": "Acme", "job_url": "https://example.com", "description": "Python"}
     snapshot("linkedin_aprovacao", {"text": views.approval_text(job, None), "keyboard": views.approval_keyboard(job["id"])})
+
+
+def test_approval_text_stays_within_telegram_limit():
+    job = {"id": "li-9", "title": "A" * 5000, "company": "X" * 5000, "job_url": "https://example.com", "description": "<long>" * 2000}
+    assert len(views.approval_text(job, None)) <= 4096

@@ -24,7 +24,8 @@ def salary_text(job):
 
 def approval_text(job, evaluation, simulated=False):
     def value(key):
-        return esc(job.get(key) or "não informado")
+        limit = 400 if key == "job_url" else 180
+        return truncate_escaped(esc(job.get(key) or "não informado"), limit)
     score = f"{esc(evaluation['score'])}/100 — {esc(evaluation['summary'])}" if evaluation else "avaliação indisponível"
     lines = [f"{TAG} <b>{value('title')}</b>", f"<b>Empresa:</b> {value('company')}", "<b>Fonte:</b> LinkedIn", f"<b>Localização:</b> {value('location')}", f"<b>Modalidade:</b> {value('workplace_type')}", f"<b>Contratação:</b> {value('employment_type')}", f"<b>Senioridade:</b> {value('seniority')}", f"<b>Salário:</b> {esc(salary_text(job))}", f"<b>Compatibilidade estimada:</b> {score}", f"<b>Publicação:</b> {published_ago(job.get('published_at'), date.today())}", f"<b>Candidatura simplificada:</b> {'sim' if job.get('easy_apply') else 'a confirmar'}", f"<b>Link:</b> {value('job_url')}"]
     if job.get("salary_min") is not None or job.get("salary_max") is not None:
@@ -36,7 +37,7 @@ def approval_text(job, evaluation, simulated=False):
             if salaries.get(key) is not None:
                 lines.append(f"Sua pretensão ({key.upper()}): {format_brl(salaries[key])}")
     if evaluation:
-        lines.extend([f"<b>Pontos fortes:</b> {esc(', '.join(evaluation.get('strengths') or []))}", f"<b>Lacunas:</b> {esc(', '.join(evaluation.get('gaps') or []))}"])
+        lines.extend([f"<b>Pontos fortes:</b> {truncate_escaped(esc(', '.join(evaluation.get('strengths') or [])), 450)}", f"<b>Lacunas:</b> {truncate_escaped(esc(', '.join(evaluation.get('gaps') or [])), 450)}"])
     prefix = "\n".join(lines) + "\n\n"
     return prefix + truncate_escaped(esc(job.get("description") or ""), max(0, 4096 - len(prefix) - 40))
 
