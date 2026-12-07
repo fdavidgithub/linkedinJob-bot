@@ -73,7 +73,9 @@ a busca é feita e como a candidatura é feita.
 
 **Local:** o JobSpy lê qualquer "Cidade, UF" como estado americano ("Campinas, SP, USA"). Em busca
 brasileira (`search.country: brazil` ou local `Brasil`), o bot troca para "Campinas, SP, Brazil" quando a sigla é
-de um estado brasileiro; "New York, NY, USA" não muda.
+de um estado brasileiro; "New York, NY, USA" não muda. A correção também reclassifica como Brasil os códigos
+ambíguos (PA, AL, MA, MS, MT, SC, PR) em buscas brasileiras: uma vaga americana como "Boston, MA" nos resultados
+brasileiros seria mostrada como Brasil (raro).
 
 **País:** `filters.countries` (todas as fontes; lista vazia = sem filtro) compara, sem acento e sem
 diferença de maiúsculas, o país da vaga (último trecho de `location`, com `Brasil`/`Brazil` e
