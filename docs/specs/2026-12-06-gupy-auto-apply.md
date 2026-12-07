@@ -270,6 +270,9 @@ adiciona o atributo na própria fixture carregada.
 
 ### RF9 — Dry run com navegador (`bot/dry_run.py`, `JobBoardSource.simulate_cycle`)
 
+- Revisão: vaga sem canal automático (sessão ausente, encerrada, falha ao ler a página) gera a
+  mensagem `[DRY RUN] <tag> Candidatura não simulada: <motivo>`, uma vez por rodada.
+
 - `dry_run.py`: se alguma fonte ativa com `supports_dry_run` tiver `needs_browser`, abre o
   `sync_playwright` e o Chromium com `headless=args.headless` (padrão `False`) e chama
   `source.start(browser)` dessas fontes. Se o Chromium falhar ao abrir (servidor sem

@@ -30,6 +30,10 @@ def simulation_text(job, item, outcome, tag=TAG, hint=''):
     return '\n'.join(lines)
 
 
+def simulation_skipped_text(reason, tag=TAG):
+    return f"[DRY RUN] {tag} Candidatura não simulada: {esc(reason or 'sem canal automático para esta vaga')}"
+
+
 def published_ago(published_at, today):
     try:
         days = max(0, (today - date.fromisoformat(published_at)).days)
@@ -167,6 +171,9 @@ class JobBoardViews:
 
     def simulation_text(self, job, item, outcome):
         return simulation_text(job, item, outcome, self.TAG, self.simulation_hint)
+
+    def simulation_skipped_text(self, reason):
+        return simulation_skipped_text(reason, self.TAG)
 
     def gupy_success_text(self, item):
         job = item.get('job') or {}

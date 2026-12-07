@@ -172,6 +172,7 @@ class JobBoardSource(JobSource):
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
         application_simulated = False
+        skip_noted = False
         cross_index = load_cross_source_index(settings.dedupe_republished_days, self.name)
         from bot.sources.registry import ALL_SOURCES
         multi_source = sum(isinstance(source, JobBoardSource) and bool((config.get(source.section) or {}).get("enabled")) for source in ALL_SOURCES) > 1
@@ -215,7 +216,12 @@ class JobBoardSource(JobSource):
             telegram_api.send_message("[DRY RUN] " + self.views.approval_text(job, evaluation, simulated=True))
             counts["sent"] += 1
             if self._browser is not None and self._auto_apply_enabled and not application_simulated:
-                if self.application_channel(job, config) == self.auto_channel:
+                self._application_error = None
+                if self.application_channel(job, config) != self.auto_channel:
+                    if not skip_noted:
+                        telegram_api.send_message(self.views.simulation_skipped_text(self._application_error))
+                        skip_noted = True
+                else:
                     contact = person.get('contact') or {}
                     names = (person.get('name') or '').split()
                     current = (person.get('positions') or [{}])[0]

@@ -48,3 +48,17 @@ def test_zero_limit_never_processes(monkeypatch, telegram):
     monkeypatch.setattr(module.profile, "load_profile", lambda config: pytest.fail("must not process"))
     source.tick({"linkedin": {"application": {"max_auto_per_day": 0}}})
     assert source.answers.get_item("li-1")["status"] == "queued"
+
+
+def test_one_tick_processes_only_one_ready_item(monkeypatch):
+    source = LinkedInSource()
+    source._browser = object()
+    for job_id in ("li-1", "li-2"):
+        source.answers.set_item(job_id, {"status": "queued", "job": {"title": "Dev"}, "application_url": "https://example.org", "resume_path": "x"})
+    runs = []
+    monkeypatch.setattr(module.profile, "load_profile", lambda config: {})
+    monkeypatch.setattr(source, "run_auto_application", lambda item, *args, **kwargs: runs.append(item["job"]) or module.apply_form.Outcome("blocked", detail="blocked"))
+    monkeypatch.setattr(source, "_manual", lambda *args: None)
+    source.tick({"linkedin": {"application": {"max_auto_per_day": 5}}})
+    assert len(runs) == 1
+    assert source.answers.get_item("li-2")["status"] == "queued"
