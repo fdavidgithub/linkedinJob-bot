@@ -58,6 +58,7 @@ linkedin:
   max_per_cycle: 10
   application:
     auto_apply: false
+    # max_auto_per_day: 1
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 
@@ -97,6 +98,7 @@ indeed:
   max_per_cycle: 10
   application:
     auto_apply: false
+    # max_auto_per_day: 1
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 

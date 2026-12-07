@@ -6,6 +6,11 @@ from bot.telegram_api import esc, truncate_escaped
 TAG = "<b>[LinkedIn]</b>"
 
 
+def daily_limit_text(job, limit, tag=TAG):
+    title = esc(job.get("title") or job.get("id") or "")
+    return f"{tag} ⏳ Limite diário de candidaturas automáticas atingido ({limit}/dia). {title} fica na fila e é enviada amanhã."
+
+
 def published_ago(published_at, today):
     try:
         days = max(0, (today - date.fromisoformat(published_at)).days)
@@ -137,6 +142,9 @@ def notify_failure(job_id, detail, tag=TAG):
 class JobBoardViews:
     approval_keyboard = staticmethod(approval_keyboard)
     uses_buttons = staticmethod(uses_buttons)
+
+    def daily_limit_text(self, job, limit):
+        return daily_limit_text(job, limit, self.TAG)
 
     def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False, detects_easy_apply=True, blocked_hint=DEFAULT_BLOCKED_HINT):
         self.TAG = tag

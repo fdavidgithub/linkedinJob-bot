@@ -1,5 +1,6 @@
 """LinkedIn job source."""
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
@@ -8,6 +9,10 @@ from bot.sources.linkedin import answers, apply_form, client, store, views
 from bot.sources.jobboard.store import cross_source_duplicate_reason, fingerprint, load_cross_source_index
 
 log = get_logger(__name__)
+
+
+def _now():
+    return datetime.now(timezone.utc)
 
 
 class JobBoardSource(JobSource):
@@ -23,6 +28,7 @@ class JobBoardSource(JobSource):
     views = views
     require_message_id = True
     supports_dry_run = True
+    auto_channel = "external_form"
 
     def __init__(self):
         self._config = {}
@@ -48,6 +54,9 @@ class JobBoardSource(JobSource):
     def start(self, browser):
         self._browser = browser
         try:
+            limit = ((self._config.get(self.section) or {}).get("application") or {}).get("max_auto_per_day", 1)
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+                raise self.client.ConfigError("invalid max_auto_per_day")
             self.client.build_settings(self._config)
             profile.load_profile(self._config)
             import os
@@ -227,7 +236,7 @@ class JobBoardSource(JobSource):
             channel = self.application_channel(job, self._config)
             application_url, error = job.get("application_url"), self._application_error
             app_config = ((self._config.get(self.section) or {}).get("application") or {})
-            if channel == "external_form" and app_config.get("auto_apply"):
+            if channel == self.auto_channel and app_config.get("auto_apply"):
                 proposal["channel"] = "queued"
                 self.answers.set_item(job["id"], {"status": "queued", "rounds": 0, "resume_path": result["path"], "application_url": application_url, "questions": [], "job": job})
                 self.store.update_status(job["id"], "applying")
@@ -274,13 +283,26 @@ class JobBoardSource(JobSource):
     def _mark_submitting(self, job_id, item):
         def mark():
             item["status"] = "submitting"
+            item["submitted_at"] = _now().isoformat()
             self.answers.set_item(job_id, item)
         return mark
+
+    def run_auto_application(self, item, facts, answers, on_submit, dry_run=False):
+        return apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=on_submit)
 
     def tick(self, config):
         if self._browser is None:
             return
-        for job_id, item in self.answers.get_queue().items():
+        queue = self.answers.get_queue()
+        limit = ((config.get(self.section) or {}).get("application") or {}).get("max_auto_per_day", 1)
+        today = _now().astimezone(ZoneInfo("America/Sao_Paulo")).date()
+        def submitted_today(entry):
+            try:
+                return datetime.fromisoformat(entry["submitted_at"]).astimezone(ZoneInfo("America/Sao_Paulo")).date() == today
+            except (KeyError, ValueError, TypeError):
+                return False
+        count = sum(submitted_today(entry) for entry in queue.values())
+        for job_id, item in queue.items():
             if item.get("status") == "submitting":
                 # The process died after the submit click was about to happen: unknown result.
                 item["status"] = "submitted_unconfirmed"
@@ -297,6 +319,12 @@ class JobBoardSource(JobSource):
                 continue
             if item.get("status") not in ("queued", "ready"):
                 continue
+            if count >= limit:
+                if not item.get("limit_notified"):
+                    telegram_api.send_message(self.views.daily_limit_text(item.get("job") or {"id": job_id}, limit))
+                    item["limit_notified"] = True
+                    self.answers.set_item(job_id, item)
+                continue
             person = profile.load_profile(config)
             contact = person.get("contact") or {}
             names = (person.get("name") or "").split()
@@ -304,7 +332,7 @@ class JobBoardSource(JobSource):
             facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
             item["status"] = "processing"
             self.answers.set_item(job_id, item)
-            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, {**self.answers.get_answers(), **self._salary_answers.get(job_id, {})}, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=self._mark_submitting(job_id, item))
+            outcome = self.run_auto_application(item, facts, {**self.answers.get_answers(), **self._salary_answers.get(job_id, {})}, self._mark_submitting(job_id, item))
             if outcome.status != "needs_answers" and outcome.status != "failed":
                 self._salary_answers.pop(job_id, None)  # finished; "failed" stays retryable with its answers
             if outcome.status in ("applied", "submitted_unconfirmed"):
