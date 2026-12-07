@@ -398,3 +398,19 @@ def test_all_disabled_company_questions_are_saved_and_the_flow_continues():
     result, _ = run(page)
     assert result.status == 'applied'
     assert page.clicks[0] == 'Salvar e continuar'
+
+
+def test_first_step_that_renders_late_after_sso_is_awaited():
+    page = TransitionPage(['loading', 'welcome', 'personalize_modal', 'personalization', 'finished'], settle_after=4)
+    result, _ = run(page)
+    assert result.status == 'applied'
+    assert 4 <= page.waits < apply.FIRST_STEP_ATTEMPTS
+
+
+def test_first_step_that_never_renders_is_unknown_step_after_the_wait(caplog):
+    page = TransitionPage(['loading'], settle_after=10**6)
+    with caplog.at_level('INFO'):
+        result, _ = run(page)
+    assert result.status == 'blocked' and result.detail == apply.UNKNOWN_STEP
+    assert apply.FIRST_STEP_ATTEMPTS - 1 <= page.waits <= apply.FIRST_STEP_ATTEMPTS + 2
+    assert 'Gupy first step wait timed out' in caplog.text

@@ -29,6 +29,7 @@ POLL_MS = 500
 POLL_ATTEMPTS = 30  # ~15 s: the SSO and each step transition take a few seconds
 QUESTIONS_ATTEMPTS = 20  # ~10 s: the company questions may load after the screen title
 STEP_ATTEMPTS = 10  # ~5 s: after a screen change, wait for a known step before giving up
+FIRST_STEP_ATTEMPTS = 30  # ~15 s: the SPA renders the first step a few seconds after the SSO URL
 # Visible headings and buttons identify the current screen (the URL does not change between steps).
 SCREEN = "() => [...document.querySelectorAll('h1,h2,h3,button')].filter(e => e.getClientRects().length > 0).map(e => e.innerText.trim()).join('|')"
 
@@ -173,6 +174,18 @@ def _known_step(page):
         return False  # the page is still navigating
 
 
+def _wait_for_first_step(page):
+    """After the SSO the URL is already the application's, but the SPA renders the first screen later."""
+    for attempt in range(1, FIRST_STEP_ATTEMPTS + 1):
+        if _known_step(page):
+            log.info("Gupy first step rendered after %d attempt(s) (~%.1f s)", attempt, (attempt - 1) * POLL_MS / 1000)
+            return True
+        if attempt < FIRST_STEP_ATTEMPTS:
+            page.wait_for_timeout(POLL_MS)
+    log.info("Gupy first step wait timed out after %d attempt(s) (~%.1f s)", FIRST_STEP_ATTEMPTS, (FIRST_STEP_ATTEMPTS - 1) * POLL_MS / 1000)
+    return False
+
+
 def _advance(page, button):
     """Click and wait for the screen to change and settle on a known step; False when Gupy stayed on the same step."""
     before = _screen(page)
@@ -222,6 +235,8 @@ def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_
         page = context.new_page()
         page.goto(item['application_url'], timeout=45000, wait_until='domcontentloaded')
         _wait_for_session(page)
+        if LOGGED_IN in page.url:
+            _wait_for_first_step(page)
         for _ in range(8):
             blocked = _blocker(page)
             if blocked:
