@@ -38,3 +38,31 @@ def test_profile_cache_detects_changes(export):
     assert load_profile(config)["skills"] == ["Python"]
     (export / "Skills.csv").write_text("Name\nRust\n", encoding="utf-8")
     assert load_profile(config)["skills"] == ["Rust"]
+
+
+def test_non_latin_text_is_reported_once_per_load(export, caplog):
+    (export / "Positions.csv").write_text('Company Name,Title,Description,Location,Started On,Finished On\nAcme,Dev,x,"Рибейран-Прету, SP",2020,2024\nB,Dev,x,"Campinas, SP",2020,2024\nC,Dev,x,"東京",2020,2024\n', encoding="utf-8")
+    config = {"profile": {"linkedin_export": str(export)}}
+    with caplog.at_level("WARNING"):
+        load_profile(config)
+        load_profile(config)  # cached: no second warning
+    messages = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(messages) == 1
+    assert "Positions.csv Location (rows 1, 3)" in messages[0]
+    assert "Рибейран" not in messages[0] and "東京" not in messages[0]
+
+
+def test_latin_accents_are_not_reported(export, caplog):
+    (export / "Positions.csv").write_text('Company Name,Title,Description,Location,Started On,Finished On\nAcme,Dev,x,"São Paulo, SP",2020,2024\n', encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        load_profile({"profile": {"linkedin_export": str(export)}})
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("1º lugar", False), ("Nº 5", False), ("2ª fase", False), ("µm", False), ("ＡＢ", False), ("ʼ", False),
+    ("São Paulo – SP 😀", False), ("Рибейран-Прету", True), ("Ω", True), ("東京", True), ("", False), (None, False),
+])
+def test_has_non_latin_detects_only_real_non_latin_scripts(text, expected):
+    from bot.profile import _has_non_latin
+    assert _has_non_latin(text) is expected

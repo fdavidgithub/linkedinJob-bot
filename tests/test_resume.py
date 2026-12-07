@@ -1,3 +1,4 @@
+import pytest
 from docx import Document
 
 from bot import resume
@@ -105,3 +106,52 @@ def test_resume_filename_is_safe(tmp_path, monkeypatch):
 def test_language_heuristic_uses_title_when_description_missing():
     assert resume.detect_job_language({"title": "Senior Backend Developer"}) == "en"
     assert resume.detect_job_language({"title": "Desenvolvedor de software"}) == "pt"
+
+
+def _position_lines(tmp_path, monkeypatch, language, positions):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *a: {"language": language, "headline": "x", "summary": "y", "skills": [], "positions": []})
+    profile = {"name": "Ada", "positions": [{"title": "T", "company": "C", **p} for p in positions], "skills": [], "contact": {}}
+    result = resume.build_resume({"id": "li-d", "company": "Acme"}, profile, {})
+    return [p.text for p in Document(result["path"]).paragraphs]
+
+
+@pytest.mark.parametrize("language,start,end,location,expected", [
+    ("pt", "Dec 2023", "", "Campinas, SP", "dez 2023 – atual | Campinas, SP"),
+    ("en", "Dec 2023", "", "", "Dec 2023 – Present"),
+    ("pt", "Jun 2022", "Dec 2023", "", "jun 2022 – dez 2023"),
+    ("en", "Jun 2022", "Dec 2023", "Remote", "Jun 2022 – Dec 2023 | Remote"),
+    ("pt", "2017", "2019", "", "2017 – 2019"),
+    ("pt", "Primavera 2020", "Sometime", "", "Primavera 2020 – Sometime"),
+    ("pt", "", "", "Campinas, SP", "Campinas, SP"),
+])
+def test_position_date_line(tmp_path, monkeypatch, language, start, end, location, expected):
+    lines = _position_lines(tmp_path, monkeypatch, language, [{"start": start, "end": end, "location": location}])
+    assert expected in lines
+    assert "Dec 2023 |" not in lines
+
+
+def test_education_dates_are_localized(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *a: {"language": "pt", "headline": "x", "summary": "y", "skills": [], "positions": []})
+    profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}, "education": [{"school": "USP", "start": "Feb 2010", "end": "Dec 2014", "degree": "BSc", "notes": ""}]}
+    text = "\n".join(p.text for p in Document(resume.build_resume({"id": "li-e", "company": "A"}, profile, {})["path"]).paragraphs)
+    assert "USP" in text and "fev 2010 – dez 2014" in text and "BSc" in text
+
+
+@pytest.mark.parametrize("value,language,expected", [
+    ("Marketing 2020", "pt", "Marketing 2020"), ("Mar 2020", "pt", "mar 2020"), ("March 2020", "pt", "mar 2020"),
+    ("Sept 2020", "en", "Sep 2020"), ("sep. 2020", "pt", "set 2020"), ("Janeiro 2021", "en", "Jan 2021"),
+    ("dez 2021", "en", "Dec 2021"), ("Decor 2020", "pt", "Decor 2020"), ("Mayor 2020", "en", "Mayor 2020"),
+    ("2020", "pt", "2020"),
+])
+def test_format_date_accepts_only_exact_month_tokens(value, language, expected):
+    assert resume.format_date(value, language) == expected
+
+
+@pytest.mark.parametrize("end,language,expected", [
+    ("Present", "pt", "jan 2020 – atual"), ("Atual", "en", "Jan 2020 – Present"),
+    ("presente", "en", "Jan 2020 – Present"), ("Current", "pt", "jan 2020 – atual"),
+])
+def test_date_range_localizes_current_end(end, language, expected):
+    assert resume.date_range("Jan 2020", end, language, open_end=False) == expected

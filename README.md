@@ -71,6 +71,17 @@ a busca é feita e como a candidatura é feita.
   - Só a Gupy informa a modalidade **presencial** (`onsite`) e o regime CLT/PJ (pelo tipo da vaga).
   - Se a página mudar de formato, o erro é registrado e aparece no log (que vai para o Telegram).
 
+**Local:** o JobSpy lê qualquer "Cidade, UF" como estado americano ("Campinas, SP, USA"). Em busca
+brasileira (`search.country: brazil` ou local `Brasil`), o bot troca para "Campinas, SP, Brazil" quando a sigla é
+de um estado brasileiro; "New York, NY, USA" não muda. A correção também reclassifica como Brasil os códigos
+ambíguos (PA, AL, MA, MS, MT, SC, PR) em buscas brasileiras: uma vaga americana como "Boston, MA" nos resultados
+brasileiros seria mostrada como Brasil (raro).
+
+**País:** `filters.countries` (todas as fontes; lista vazia = sem filtro) compara, sem acento e sem
+diferença de maiúsculas, o país da vaga (último trecho de `location`, com `Brasil`/`Brazil` e
+`USA`/`United States`/`Estados Unidos`/`EUA` equivalentes) com a lista. Vaga sem país identificável
+("Campinas, SP") passa, e vaga **remota não é exceção**: remota nos EUA é descartada com `[Brasil]`.
+
 **Modalidade:** `remote` vem do JobSpy (`is_remote`) ou do texto da vaga; `hybrid` só pelo texto.
 Em `filters.workplace_types`, vaga com modalidade desconhecida passa se `accept_unknown_workplace`
 for `true`. Os filtros são os mesmos para todas as fontes.
@@ -205,7 +216,7 @@ O `config.yaml` (fora do git) tem estas seções:
     `country_indeed`);
   - `monitoring`: `interval_minutes` (mínimo efetivo de 15) e `dedupe_republished_days`;
   - `filters`: `max_age_hours`, `require_all`, `require_any`, `exclude_keywords`,
-    `exclude_companies`, `remote_only`, `accept_unknown_workplace`, `workplace_types`,
+    `exclude_companies`, `countries`, `remote_only`, `accept_unknown_workplace`, `workplace_types`,
     `employment_types`, `seniority`, `min_salary` (valor mensal; salários anuais/por hora/dia/semana
     são convertidos) e `min_salary_currency`. `max_age_hours` compara dias inteiros (a data de
     publicação não tem hora): vaga de hoje ou de ontem nunca é descartada por um limite de 24h;

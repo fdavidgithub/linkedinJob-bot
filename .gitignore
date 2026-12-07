@@ -35,3 +35,12 @@ data/linkedin/
 data/indeed_*.json
 data/glassdoor_*.json
 data/gupy_*.json
+.claude
+.codex
+.cursor
+.grok
+.kilo
+opencode.json
+.agents
+.agents-bootstrap
+AGENTS.md

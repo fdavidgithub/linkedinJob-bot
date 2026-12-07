@@ -12,6 +12,32 @@ def excluded_keyword(text: str, keywords: list[str]) -> str | None:
     return next((word for word in keywords if word.casefold() in lower), None)
 
 
+_COUNTRY_ALIASES = {
+    "brasil": "brazil", "usa": "united states", "us": "united states", "eua": "united states",
+    "estados unidos": "united states", "united states of america": "united states",
+    "uk": "united kingdom", "reino unido": "united kingdom", "mexico": "mexico", "alemanha": "germany",
+    "espanha": "spain", "franca": "france", "italia": "italy", "canada": "canada", "colombia": "colombia",
+    "holanda": "netherlands", "paises baixos": "netherlands", "irlanda": "ireland", "india": "india",
+    "japao": "japan", "australia": "australia",
+}
+
+
+_KNOWN_COUNTRIES = frozenset(name.strip() for name in (
+    "brazil, united states, portugal, argentina, chile, uruguay, paraguay, bolivia, peru, colombia, ecuador, venezuela, "
+    "mexico, canada, united kingdom, ireland, spain, france, germany, italy, netherlands, belgium, switzerland, austria, "
+    "poland, sweden, norway, denmark, finland, india, china, japan, singapore, australia, new zealand, israel, south africa"
+).split(","))
+
+
+def _fold(value) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", str(value).casefold()) if not unicodedata.combining(c)).strip()
+
+
+def _country(value) -> str:
+    name = _fold(value)
+    return _COUNTRY_ALIASES.get(name, name)
+
+
 def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     text = " ".join(str(job.get(k) or "") for k in ("title", "description", "company", "location")).casefold()
     date = job.get("published_at")
@@ -40,6 +66,17 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
         location = normalize(job.get("location") or "")
         if not any(normalize(value) in location for value in locations):
             return False, "localização incompatível"
+    configured = filters.get("countries") or []
+    if isinstance(configured, str):
+        configured = [configured]
+    countries = {_country(c) for c in configured}
+    if countries:
+        # Only a last comma part that is a known country name identifies the country: "Campinas, SP" or
+        # "Campinas, São Paulo" pass because we cannot tell where they are for sure.
+        last = str(job.get("location") or "").rsplit(",", 1)[-1]
+        job_country = _country(last)
+        if job_country in _KNOWN_COUNTRIES | countries and job_country not in countries:
+            return False, "país incompatível"
     accept_unknown = filters.get("accept_unknown_workplace", True)
     if filters.get("remote_only") and not (workplace == "remote" or workplace is None and accept_unknown):
         return False, "modalidade incompatível"

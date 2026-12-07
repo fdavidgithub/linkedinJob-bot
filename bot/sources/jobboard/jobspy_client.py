@@ -119,7 +119,24 @@ def detect_workplace(title, location, description):
     return None
 
 
-def normalize_row(row: dict, now: datetime, id_prefix="li-") -> dict | None:
+_BRAZILIAN_STATES = frozenset("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
+_US_LOCATION = re.compile(r"^(.+,\s*)([A-Z]{2}),\s*USA$")
+
+
+def fix_brazilian_location(location, brazil_search):
+    """JobSpy reads any "City, XX" as a US state; on a Brazilian search a UF code means Brazil."""
+    match = _US_LOCATION.match(location or "")
+    if brazil_search and match and match.group(2) in _BRAZILIAN_STATES:
+        return f"{match.group(1)}{match.group(2)}, Brazil"
+    return location
+
+
+def _is_brazil_search(settings, location):
+    names = {str(x or "").strip().casefold() for x in (settings.country, location)}
+    return bool(names & {"brazil", "brasil"})
+
+
+def normalize_row(row: dict, now: datetime, id_prefix="li-", brazil_search=False) -> dict | None:
     external = _clean(row.get("id"))
     title = _clean(row.get("title"))
     url = normalize_url(row.get("job_url"))
@@ -149,7 +166,7 @@ def normalize_row(row: dict, now: datetime, id_prefix="li-") -> dict | None:
     except ValueError:
         published = None
     emails = string("emails") or ""
-    description, location = string("description"), string("location")
+    description, location = string("description"), fix_brazilian_location(string("location"), brazil_search)
     return {"id": id_prefix + external, "external_id": external, "source": {"li-": "linkedin", "in-": "indeed", "gd-": "glassdoor"}.get(id_prefix), "title": str(title),
             "company": string("company"), "location": location, "description": description,
             "workplace_type": "remote" if _clean(row.get("is_remote")) is True else detect_workplace(title, location, description), "employment_type": string("job_type"),
@@ -227,7 +244,7 @@ def search(settings: SearchSettings, scrape=None, sleep=time.sleep) -> SearchRes
                     if value:
                         easy_ids.add(id_prefix + str(value).removeprefix(id_prefix))
                     continue
-                job = normalize_row(row, datetime.now(timezone.utc), id_prefix)
+                job = normalize_row(row, datetime.now(timezone.utc), id_prefix, _is_brazil_search(settings, query["location"]))
                 if job is None:
                     result.invalid += 1
                 elif job["id"] in seen:

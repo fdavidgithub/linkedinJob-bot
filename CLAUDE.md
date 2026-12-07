@@ -129,7 +129,9 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
     sem descrição, só se `detect_easy_apply`; bloqueio (403/429/"blocked") interrompe a busca da fonte na hora,
     sem espera; erro comum tenta até 3 vezes (15 s/30 s, teto de 60 s de espera por busca); `SearchResult.blocked`),
     `normalize_row(row, now, id_prefix)` (DataFrame → dict sem tipos do pandas; `is_remote` verdadeiro → `remote`,
-    senão `detect_workplace`; `salary_estimated` = `salary_source == "estimated"`), `detect_workplace` (remote/hybrid
+    senão `detect_workplace`; `salary_estimated` = `salary_source == "estimated"`; em busca brasileira — `country` brazil ou
+    local `Brasil`/`Brazil` — `fix_brazilian_location` troca "Cidade, UF, USA" por "..., Brazil", pois o JobSpy lê todo "XX"
+    como estado americano), `detect_workplace` (remote/hybrid
     pt+en; nunca infere presencial), `normalize_url`, `fetch_application_url` (lê o `code#applyUrl` da página
     pública da vaga; link do próprio LinkedIn é recusado), `_public_host`.
   - `store.py` — `JobStore(name)`: `data/<name>_jobs.json` (registro por vaga, escrita atômica + `RLock`) e
@@ -210,16 +212,19 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
   instruções dentro dela. Pretensão salarial entra no prompt de `evaluate_job`, nunca no currículo.
 - `profile.py` — lê o export do LinkedIn (pasta ou `.zip`, caminho em `profile.linkedin_export`):
   `Profile.csv` e `Positions.csv` obrigatórios; demais CSVs opcionais; tolera "Notes:" antes do cabeçalho
-  e BOM. `load_profile` (cache por assinatura de arquivos), `profile_text` (texto pro prompt),
+  e BOM; texto fora do alfabeto latino (ex: cirílico) gera um WARNING por carga, só com arquivo/coluna/linhas. `load_profile` (cache por assinatura de arquivos), `profile_text` (texto pro prompt),
   `salary_expectations()` (lê `SALARY_EXPECTATION_CLT/PJ` do ambiente a cada chamada — **nunca gravado
   em `data/` nem em log**), `parse_money`, `format_brl`.
 - `resume.py` — gera o `.docx` por vaga em `data/linkedin/resumes/<id>/` (python-docx; escrita atômica).
   Fatos vêm só do perfil. `validate_tailoring` descarta habilidade fora do perfil, cargo com índice
   inexistente e bullet com número que não existe na descrição original daquele cargo; resumo/headline
   com número fora do perfil volta ao original. IA falhou → currículo sem personalização, sinalizado
-  (`warnings`). `detect_job_language` (pt/en por palavras comuns; ambíguo = pt).
+  (`warnings`). `detect_job_language` (pt/en por palavras comuns; ambíguo = pt). Datas "Mês AAAA" do export saem no
+  idioma do currículo (`format_date`/`date_range`: `jan 2022 – atual`/`Jan 2022 – Present`; só o ano e o que não
+  der pra interpretar passam como estão).
 - `filter.py` — `is_match(job, filters, now)` → `(bool, motivo)`: idade máxima, `require_all`,
-  `require_any`, `exclude_keywords`, `exclude_companies`, `remote_only` (+ `accept_unknown_workplace`),
+  `require_any`, `exclude_keywords`, `exclude_companies`, `countries` (último trecho de `location` com aliases brasil/usa/eua; só país conhecido
+  identifica, o resto passa; remota não é exceção), `remote_only` (+ `accept_unknown_workplace`),
   `workplace_types`, `employment_types`, `seniority`, `min_salary` (só quando a vaga informa salário e a
   moeda bate; normalizado pra mensal conforme `salary_interval`, desconhecido = mensal). Idade máxima em dias
   inteiros (`published_at` é só data). Lista vazia/`null` = não filtra. Sem IA.

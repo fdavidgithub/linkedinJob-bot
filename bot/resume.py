@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import unicodedata
 import threading
 from pathlib import Path
 
@@ -26,6 +27,45 @@ def detect_job_language(job):
     pt = sum(word in _PT_WORDS for word in words)
     en = sum(word in _EN_WORDS for word in words)
     return "en" if en > pt else "pt"
+
+
+_MONTHS = {
+    "pt": ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"),
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+}
+_MONTH_NAMES = (
+    ("january", "janeiro"), ("february", "fevereiro"), ("march", "marco"), ("april", "abril"), ("may", "maio"),
+    ("june", "junho"), ("july", "julho"), ("august", "agosto"), ("september", "setembro"), ("october", "outubro"),
+    ("november", "novembro"), ("december", "dezembro"),
+)
+_MONTH_INDEX = {}
+for _i, (_en, _pt) in enumerate(_MONTH_NAMES):
+    _MONTH_INDEX.update({_en: _i, _pt: _i, _en[:3]: _i, _pt[:3]: _i})
+_MONTH_INDEX.update({"sept": 8, "fev": 1, "abr": 3, "mai": 4, "ago": 7, "set": 8, "out": 9, "dez": 11})
+_MONTH_YEAR = re.compile(r"^(\S+?)\.?\s+(\d{4})$")
+_CURRENT_END = frozenset(("present", "atual", "presente", "current"))
+
+
+def format_date(value, language):
+    """Localize an export date ("Dec 2023"); anything but an exact month token plus year passes through unchanged."""
+    text = str(value or "").strip()
+    match = _MONTH_YEAR.match(text)
+    if match:
+        token = unicodedata.normalize("NFKD", match.group(1).casefold())
+        month = _MONTH_INDEX.get("".join(c for c in token if not unicodedata.combining(c)))
+        if month is not None:
+            return f"{_MONTHS['en' if language == 'en' else 'pt'][month]} {match.group(2)}"
+    return text
+
+
+def date_range(start, end, language, open_end=True):
+    """Join start and end as "<start> – <end>"; an empty end means the current one when open_end."""
+    start, end = format_date(start, language), format_date(end, language)
+    if end.casefold() in _CURRENT_END:
+        end = "Present" if language == "en" else "atual"
+    elif start and not end and open_end:
+        end = "Present" if language == "en" else "atual"
+    return " – ".join(filter(None, (start, end)))
 
 
 def validate_tailoring(raw, profile):
@@ -63,12 +103,29 @@ def validate_tailoring(raw, profile):
     return clean, warnings
 
 
+def _item_line(item, language):
+    if not isinstance(item, dict):
+        return str(item)
+    parts = []
+    for field, value in item.items():
+        if field == "start" and "end" in item:
+            parts.append(date_range(value, item.get("end"), language, open_end=False))
+        elif field == "end" and "start" in item:
+            continue
+        elif field in ("start", "end"):
+            parts.append(format_date(value, language))
+        elif value:
+            parts.append(str(value))
+    return " — ".join(p for p in parts if p)
+
+
 def render_docx(content, profile, path):
     document = Document()
     document.add_heading(profile.get("name", ""), 0)
     document.add_paragraph(content.get("headline") or profile.get("headline") or "")
     document.add_paragraph(" | ".join(str(x) for x in (profile.get("contact") or {}).values() if x))
-    en = content.get("language") == "en"
+    language = "en" if content.get("language") == "en" else "pt"
+    en = language == "en"
     def section(pt, english):
         document.add_heading(english if en else pt, level=1)
     section("Resumo", "Summary")
@@ -79,14 +136,14 @@ def render_docx(content, profile, path):
     by_index = {p["index"]: p["bullets"] for p in content.get("positions", [])}
     for index, item in enumerate(profile.get("positions", [])):
         document.add_paragraph(" — ".join(filter(None, [item.get("title"), item.get("company")])), style="Heading 2")
-        document.add_paragraph(" | ".join(filter(None, [item.get("start"), item.get("end"), item.get("location")])))
+        document.add_paragraph(" | ".join(filter(None, [date_range(item.get("start"), item.get("end"), language), item.get("location")])))
         for bullet in by_index.get(index, []):
             document.add_paragraph(bullet, style="List Bullet")
     for key, pt, en_title in (("education", "Formação", "Education"), ("certifications", "Certificações", "Certifications"), ("languages", "Idiomas", "Languages")):
         if profile.get(key):
             section(pt, en_title)
             for item in profile[key]:
-                document.add_paragraph(" — ".join(str(v) for v in item.values() if v) if isinstance(item, dict) else str(item))
+                document.add_paragraph(_item_line(item, language))
     document.core_properties.comments = json.dumps({"tailored": content.get("_tailored", False), "warnings": content.get("_warnings", []), "language": content.get("language", "pt")})
     with _LOCK:
         temporary = str(path) + ".tmp"
