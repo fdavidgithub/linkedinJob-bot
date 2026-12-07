@@ -19,7 +19,7 @@
   antiga dele (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), registrando um aviso de que ela está obsoleta
   e deve ser renomeada para `PROVIDER_API_KEY`. O OpenRouter não tem variável antiga (só
   `PROVIDER_API_KEY`). Assim um `.env` antigo não derruba o bot no deploy.
-- Sem chave nenhuma: aviso `PROVIDER_API_KEY não configurada` e o provedor devolve `None`
+- Sem chave nenhuma: aviso `PROVIDER_API_KEY is not set` e o provedor devolve `None`
   (comportamento atual de “sem chave”).
 
 ### Escolha do provedor (`resolve_provider(config)`)
