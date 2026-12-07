@@ -11,8 +11,9 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 ## Convenção de Nomenclatura
 
 - Chaves dos JSON em `snake_case` (ex: `normalized_url`, `telegram_message_id`, `created_at`).
-- Identificadores de registro são strings estáveis: `li-<id externo>` para vagas do LinkedIn,
-  `me-<epoch ms>` para e-mails manuais. Nunca contêm `:` (vai no `callback_data` do Telegram).
+- Identificadores de registro são strings estáveis: `li-<id externo>` (LinkedIn), `in-` (Indeed), `gd-`
+  (Glassdoor), `gp-` (Gupy) e `me-<epoch ms>` para e-mails manuais. Nunca contêm `:` (vai no `callback_data`
+  do Telegram).
 - Datas em ISO 8601 com fuso (UTC) gravadas pela máquina (`datetime.now(timezone.utc).isoformat()`).
 
 ---
@@ -23,10 +24,10 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 | ------- | ------------- | ------- | -------- |
 | `data/pending_approvals.json` | `bot/approvals.py` | objeto por `project id` | `project`, `proposal`, `telegram_message_id`, `decision` (`approved`/`rejected`/`failed`/`null`), `queued_at`, `decided_at`, `pending_edit` |
 | `data/telegram_offset.json` | `bot/telegram_api.py` | número | Próximo `update_id` do `getUpdates`, para não reprocessar updates após reinício |
-| `data/linkedin_jobs.json` | `bot/sources/linkedin/store.py` | objeto por `id` da vaga | `id`, `title`, `company`, `url`, `normalized_url`, `fingerprint`, `status`, `detail`, `created_at`, `updated_at` e campos extras (ex: `evaluation`) |
-| `data/linkedin_state.json` | `bot/sources/linkedin/store.py` | objeto | `last_search` (ISO), `blocked_streak` (bloqueios seguidos, para o backoff) |
-| `data/linkedin_answers.json` | `bot/sources/linkedin/answers.py` | objeto por rótulo normalizado | `label`, `answer`, `updated_at`: respostas reaproveitadas em formulários |
-| `data/linkedin_apply.json` | `bot/sources/linkedin/answers.py` | objeto por `job id` | Fila e estado da candidatura automática: `status`, `rounds`, `resume_path`, `application_url`, `questions`, `job` |
+| `data/<fonte>_jobs.json` (`linkedin`, `indeed`, `glassdoor`, `gupy`) | `bot/sources/jobboard/store.py` (`JobStore(name)`) | objeto por `id` da vaga | `id`, `title`, `company`, `url`, `normalized_url`, `fingerprint`, `status`, `detail`, `created_at`, `updated_at` e campos extras (ex: `evaluation`) |
+| `data/<fonte>_state.json` | `bot/sources/jobboard/store.py` | objeto | `last_search` (ISO), `blocked_streak` (bloqueios seguidos, para o backoff) |
+| `data/linkedin_answers.json` | `bot/sources/jobboard/answers.py` | objeto por rótulo normalizado | `label`, `answer`, `updated_at`: respostas reaproveitadas em formulários, **compartilhadas** por todas as fontes (nome mantido) |
+| `data/<fonte>_apply.json` | `bot/sources/jobboard/answers.py` (`ApplyQueue`) | objeto por `job id` | Fila e estado da candidatura automática: `status`, `rounds`, `resume_path`, `application_url`, `questions`, `job` |
 | `data/dry_run_seen.json` | `bot/dry_run.py` | lista de ids | Vagas já vistas pela simulação. Separado do registro real |
 | `data/linkedin_export/` (ou `.zip`) | entrada do usuário | CSV do export do LinkedIn | `Profile.csv`, `Positions.csv` e demais; só leitura |
 | `data/linkedin/resumes/<id>/*.docx` | `bot/resume.py` | `.docx` | Currículo gerado por vaga. Metadados (`tailored`, `warnings`, `language`) ficam em `core_properties.comments` como JSON |
@@ -42,15 +43,16 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 - **Escrita atômica**: grava em `<arquivo>.tmp` e troca com `os.replace`. Um crash no meio não corrompe
   o arquivo anterior.
 - **Arquivo ausente = estado vazio**: a leitura de um arquivo que não existe devolve o estado vazio do módulo
-  (ex: `{}` em `linkedin/store.py`), sem erro.
+  (ex: `{}` em `jobboard/store.py`), sem erro.
 - **Idempotência nas decisões**: gravar a mesma decisão de aprovação duas vezes (duplo clique, redelivery
   do Telegram) é um no-op seguro (`approvals.record_decision`).
 - **Decisão antes de ação**: a aprovação é gravada no disco antes de qualquer envio. Um envio já feito
   fica registrado (`store.update_status`) antes do `resolve`, e `already_delivered` impede reenvio.
 - **Entrada órfã**: entradas de fontes removidas ficam no arquivo e não são entregues (ver `approvals.py`).
   Entradas `failed` com mais de 7 dias são descartadas.
-- **Deduplicação por leitura do registro**: `store.duplicate_reason` lê `linkedin_jobs.json` a cada vaga
-  (id, URL normalizada e impressão `empresa+cargo` dentro de `dedupe_republished_days`).
+- **Deduplicação por leitura do registro**: `store.duplicate_reason` lê o `data/<fonte>_jobs.json` da própria
+  fonte a cada vaga (id, URL normalizada e impressão `empresa+cargo` dentro de `dedupe_republished_days`).
+  `cross_source_duplicate_reason` lê os arquivos `_jobs.json` das outras fontes de vagas, pela mesma impressão.
 
 ---
 

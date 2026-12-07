@@ -2,11 +2,12 @@
 
 ## Visão Geral
 
-Bot em Python que monitora vagas de emprego do LinkedIn (busca via JobSpy, sem navegador),
-filtra e avalia cada vaga com IA contra o perfil do usuário (export de dados do LinkedIn) e
-manda as vagas pro Telegram para aprovação humana. Depois da aprovação, gera um currículo `.docx`
-por vaga e encaminha a candidatura pelo canal adequado: manual (Easy Apply), formulário externo
-automático com perguntas no Telegram, ou e-mail. Roda 24/7 em Docker numa VPS. Detalhes de uso em
+Bot em Python que monitora vagas de emprego em quatro sites (LinkedIn, Indeed e Glassdoor pela JobSpy,
+sem navegador; Gupy pela página pública de busca), deduplica entre as fontes, filtra e avalia cada vaga
+com IA contra o perfil do usuário (export de dados do LinkedIn) e manda as vagas pro Telegram para
+aprovação humana. Depois da aprovação, gera um currículo `.docx` por vaga e encaminha a candidatura pelo
+canal adequado: manual (Easy Apply, Indeed Apply, Glassdoor, Gupy), formulário externo automático com
+perguntas no Telegram, ou e-mail. Roda 24/7 em Docker numa VPS. Detalhes de uso em
 `README.md`; regras de desenvolvimento em `CLAUDE.md`.
 
 ---
@@ -32,13 +33,21 @@ bot/
 └── sources/
     ├── base.py             # Contrato JobSource (Strategy + Template Method)
     ├── registry.py         # ALL_SOURCES: único lugar que lista as fontes
-    ├── linkedin/           # Fonte de vagas do LinkedIn
-    │   ├── client.py       #   adaptador JobSpy: busca, normalização, URL de candidatura externa
-    │   ├── source.py       #   LinkedInSource: varredura, deduplicação, canal de candidatura
-    │   ├── store.py        #   registro das vagas e estado da busca (JSON)
-    │   ├── apply_form.py   #   preenchimento conservador de formulário externo
-    │   ├── answers.py      #   respostas reutilizáveis e fila de candidaturas (JSON)
-    │   └── views.py        #   textos e teclados do Telegram da fonte
+    ├── jobboard/           # Núcleo comum dos sites de vagas
+    │   ├── source.py       #   JobBoardSource: varredura, deduplicação, canal, formulário, dry run
+    │   ├── jobspy_client.py#   adaptador JobSpy parametrizado por site (busca, normalização, URL externa)
+    │   ├── store.py        #   JobStore(name): registro e estado por fonte (JSON) + deduplicação
+    │   ├── answers.py      #   ApplyQueue(name) e respostas reutilizáveis (compartilhadas)
+    │   └── views.py        #   textos e teclados do Telegram, com a tag da fonte
+    ├── linkedin/           # Fonte LinkedIn: LinkedInSource(JobBoardSource) + apply_form.py
+    │   ├── source.py       #   LinkedInSource (site "linkedin", prefixo li-)
+    │   ├── apply_form.py   #   preenchimento conservador de formulário externo (usado por qualquer fonte)
+    │   └── client.py, store.py, answers.py, views.py  # fachadas que reexportam o jobboard
+    ├── indeed/             # Fonte Indeed (JobSpy): IndeedSource (prefixo in-)
+    ├── glassdoor/          # Fonte Glassdoor (JobSpy): GlassdoorSource (prefixo gd-), sempre manual
+    └── gupy/               # Fonte Gupy (página pública, sem JobSpy): GupySource (prefixo gp-), sempre manual
+        ├── client.py       #   busca na página pública, parsing do __NEXT_DATA__, normalização
+        └── source.py       #   GupySource: descarta banco de talentos e prazo vencido
     └── email_manual/       # E-mail manual para recrutador (não varre nada; usa o mesmo portão)
         ├── source.py
         └── views.py
@@ -53,9 +62,10 @@ deploy/                     # Deploy na VPS (hook post-receive, setup do servido
 
 ```
 main.py (loop de varreduras, CHECK_INTERVAL_*)
-  └─ LinkedInSource.run_cycle
-       client.search (JobSpy, passada normal + passada Easy Apply)
-         → store.duplicate_reason (id, URL, empresa+cargo recente)
+  └─ JobBoardSource.run_cycle (LinkedIn, Indeed, Glassdoor, Gupy: uma varredura por fonte)
+       client.search (JobSpy ou página da Gupy; passada normal + passada Easy Apply quando há)
+         → accept_job (só Gupy: banco de talentos e prazo vencido, sem registrar)
+         → store.duplicate_reason (id, URL, empresa+cargo recente) e cross_source_duplicate_reason (outras fontes)
          → filter.is_match (regras do config.yaml)
          → ai_writer.evaluate_job (nota 0–100; abaixo de min_score → registrada, sem Telegram)
          → queue_for_approval → Telegram (botões ✅ / ❌) + approvals.add_pending
@@ -85,8 +95,8 @@ O projeto não tem camadas de API ou banco. Ele se organiza em três níveis:
    pergunta qual fonte é a dona de um item. Só o `main.py` abre o navegador (Playwright); as fontes
    recebem o `browser` em `start` e só o usam se precisarem (`needs_browser`).
 2. **Fontes** (`sources/<fonte>/`): tudo que é específico de um site ou canal. Implementam `JobSource`
-   e são registradas em `sources/registry.py`. A fonte LinkedIn é a única que usa o navegador, e só
-   para o formulário externo.
+   e são registradas em `sources/registry.py`. Só as fontes LinkedIn e Indeed usam o navegador, e só
+   para o formulário externo (quando `auto_apply` está ligado).
 3. **Serviços de apoio** (`profile`, `resume`, `ai_writer`, `filter`, `email_sender`): funções puras
    ou chamadas externas isoladas, reutilizadas pelas fontes. `ai_writer` e `email_sender` têm
    falha silenciosa (retornam `None` ou `(False, motivo)`), e nunca derrubam o ciclo.
@@ -104,7 +114,8 @@ Regra de dependência: o núcleo não importa fontes específicas, e fontes não
   `config.yaml`, `data/` e `logs/`.
 - **Servidor:** VPS da Oracle (Ubuntu). Deploy automático por GitHub Actions (`.github/workflows/deploy.yml`):
   testes e, se passarem, `git push --force` para o repositório do servidor. Ver `deploy/README.md`.
-- **Serviços externos:** LinkedIn (dados públicos, via JobSpy), Telegram Bot API (só `getUpdates`
+- **Serviços externos:** LinkedIn, Indeed e Glassdoor (dados públicos, via JobSpy), Gupy (página pública de
+  busca, via `requests`), Telegram Bot API (só `getUpdates`
   com `timeout=0`, sem long-poll), Gemini ou Anthropic (IA), servidor SMTP (e-mail).
 - **Persistência:** arquivos JSON em `data/` com escrita atômica (ver `database.md`).
 

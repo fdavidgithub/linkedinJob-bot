@@ -1,5 +1,6 @@
 """Filters for normalized job postings."""
 from datetime import date as date_type, datetime
+import unicodedata
 
 
 # Multipliers to a monthly amount; an unknown interval is assumed to be monthly already.
@@ -32,6 +33,13 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     if excluded_keyword(str(job.get("company") or ""), filters.get("exclude_companies") or []):
         return False, "empresa excluída"
     workplace = job.get("workplace_type")
+    locations = filters.get("locations") or []
+    if locations and workplace != "remote":
+        def normalize(value):
+            return "".join(c for c in unicodedata.normalize("NFKD", str(value).casefold()) if not unicodedata.combining(c))
+        location = normalize(job.get("location") or "")
+        if not any(normalize(value) in location for value in locations):
+            return False, "localização incompatível"
     accept_unknown = filters.get("accept_unknown_workplace", True)
     if filters.get("remote_only") and not (workplace == "remote" or workplace is None and accept_unknown):
         return False, "modalidade incompatível"
@@ -47,6 +55,6 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
     salary = job.get("salary_max") or job.get("salary_min")
     if salary is not None:
         salary *= _MONTHLY_FACTOR.get(str(job.get("salary_interval") or "").casefold(), 1)
-    if minimum is not None and salary is not None and currency and str(currency).casefold() == str(job.get("currency") or "").casefold() and salary < minimum:
+    if not job.get("salary_estimated") and minimum is not None and salary is not None and currency and str(currency).casefold() == str(job.get("currency") or "").casefold() and salary < minimum:
         return False, "salário abaixo do mínimo"
     return True, ""

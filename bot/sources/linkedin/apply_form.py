@@ -47,6 +47,9 @@ def contract_regime(job, label):
         return "pj"
     if re.search(rf"\b({_CLT_WORDS})\b", label_text):
         return "clt"
+    structured = str(job.get("employment_type") or "").casefold()
+    if structured in ("clt", "pj"):
+        return structured
     text = normalize_label(" ".join(str(job.get(k) or "") for k in ("employment_type", "title", "description")))
     is_pj = bool(re.search(rf"\b({_PJ_WORDS})\b", text))
     # Generic "contract" is only trusted from the structured employment type.

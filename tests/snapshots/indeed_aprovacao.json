@@ -1,0 +1,17 @@
+{
+  "keyboard": {
+    "inline_keyboard": [
+      [
+        {
+          "callback_data": "approve:in-1",
+          "text": "✅ Tenho interesse"
+        },
+        {
+          "callback_data": "reject:in-1",
+          "text": "❌ Descartar"
+        }
+      ]
+    ]
+  },
+  "text": "<b>[Indeed]</b> <b>Dev</b>\n<b>Empresa:</b> Acme\n<b>Fonte:</b> Indeed\n<b>Localização:</b> não informado\n<b>Modalidade:</b> não informado\n<b>Contratação:</b> não informado\n<b>Senioridade:</b> não informado\n<b>Salário:</b> não informado\n<b>Compatibilidade estimada:</b> avaliação indisponível\n<b>Publicação:</b> não informada\n<b>Candidatura simplificada:</b> a confirmar\n<b>Link:</b> https://example.com\n\nPython"
+}

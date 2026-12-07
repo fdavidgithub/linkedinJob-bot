@@ -145,7 +145,19 @@ def isolated(monkeypatch, tmp_path, telegram):
 
 
 def _data_paths():
-    return [(approvals, "DATA_PATH", "pending_approvals.json"),
+    gupy = registry.source_of({"source": "gupy"})
+    glassdoor = registry.source_of({"source": "glassdoor"})
+    indeed = registry.source_of({"source": "indeed"})
+    return [(gupy.store, "DATA_PATH", "gupy_jobs.json"),
+            (gupy.store, "STATE_PATH", "gupy_state.json"),
+            (gupy.answers, "APPLY_PATH", "gupy_apply.json"),
+            (glassdoor.store, "DATA_PATH", "glassdoor_jobs.json"),
+            (glassdoor.store, "STATE_PATH", "glassdoor_state.json"),
+            (glassdoor.answers, "APPLY_PATH", "glassdoor_apply.json"),
+            (indeed.store, "DATA_PATH", "indeed_jobs.json"),
+            (indeed.store, "STATE_PATH", "indeed_state.json"),
+            (indeed.answers, "APPLY_PATH", "indeed_apply.json"),
+            (approvals, "DATA_PATH", "pending_approvals.json"),
             (telegram_api, "_OFFSET_PATH", "telegram_offset.json"),
             (resume, "RESUMES_DIR", "resumes"),
             (store, "DATA_PATH", "linkedin_jobs.json"),
