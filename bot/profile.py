@@ -3,12 +3,21 @@ import copy
 import csv
 import io
 import os
+import unicodedata
 import zipfile
 from pathlib import Path
+
+from bot.logger_setup import get_logger
+
+log = get_logger(__name__)
 
 
 class ProfileError(Exception):
     pass
+
+
+def _has_non_latin(text) -> bool:
+    return any(c.isalpha() and not unicodedata.name(c, "LATIN").startswith("LATIN") for c in str(text or ""))
 
 
 _CACHE = {}
@@ -41,6 +50,7 @@ def load_profile(config: dict) -> dict:
                 files = {Path(n).name.casefold(): archive.read(n) for n in archive.namelist() if n.casefold().endswith(".csv")}
     except (OSError, zipfile.BadZipFile) as exc:
         raise ProfileError("Cannot read LinkedIn export") from exc
+    non_latin = {}  # (file, column) -> 1-based data rows
     def rows(filename, header, required=False):
         data = files.get(filename.casefold())
         if data is None:
@@ -50,7 +60,12 @@ def load_profile(config: dict) -> dict:
         lines = data.decode("utf-8-sig").splitlines()
         for i, line in enumerate(lines):
             if header.casefold() in line.casefold():
-                return list(csv.DictReader(io.StringIO("\n".join(lines[i:]))))
+                parsed = list(csv.DictReader(io.StringIO("\n".join(lines[i:]))))
+                for number, row in enumerate(parsed, 1):
+                    for column, value in row.items():
+                        if _has_non_latin(value):
+                            non_latin.setdefault((filename, column), []).append(number)
+                return parsed
         if required:
             raise ProfileError(f"Missing CSV header: {filename}")
         return []
@@ -74,6 +89,9 @@ def load_profile(config: dict) -> dict:
     phones = rows("PhoneNumbers.csv", "Number") or rows("Phone Numbers.csv", "Number")
     profile["contact"] = {"email": get(primary, "Email Address"), "phone": get(phones[0], "Number") if phones else "", "city": profile["location"], "website": get(person, "Websites"), "linkedin": settings.get("linkedin_url") or ""}
     profile["contact"].update(settings.get("contact") or {})
+    for (filename, column), numbers in non_latin.items():
+        log.warning("Profile export has non-Latin text in %s %s (rows %s): fix it on LinkedIn and export again",
+                    filename, column, ", ".join(map(str, numbers)))
     _CACHE.clear()
     _CACHE[cache_key] = copy.deepcopy(profile)
     return profile
