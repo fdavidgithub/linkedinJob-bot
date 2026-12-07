@@ -207,3 +207,98 @@ def test_anthropic_client_receives_timeout(monkeypatch):
     monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", "20")
     assert ai_writer._generate_with_anthropic("p", "m") == "hi"
     assert seen["timeout"] == 20
+
+
+def _fake_reply(monkeypatch, payload):
+    import json
+    calls = []
+    def provider(prompt, model, **kwargs):
+        calls.append(kwargs)
+        return payload if isinstance(payload, str) else json.dumps(payload)
+    monkeypatch.setitem(ai_writer._PROVIDERS, "fake", (provider, "model"))
+    return calls
+
+
+CONFIG = {"ai": {"provider": "fake"}}
+LONG_WORDS = "palavra " * 80  # 640 characters
+
+
+def test_evaluate_job_prompt_states_the_limits(monkeypatch):
+    calls = _fake_reply(monkeypatch, {"score": 1, "summary": "x", "strengths": [], "gaps": []})
+    ai_writer.evaluate_job({}, "profile", CONFIG)
+    system = calls[0]["system_prompt"]
+    assert "400 characters" in system and "5 strengths" in system and "5 gaps" in system and "160 characters" in system
+
+
+def test_evaluate_job_normalizes_long_text_and_extra_items(monkeypatch):
+    _fake_reply(monkeypatch, {"score": 85, "summary": LONG_WORDS, "strengths": [LONG_WORDS] + ["ok"] * 6, "gaps": ["a"] * 8})
+    result = ai_writer.evaluate_job({}, "profile", CONFIG)
+    assert result["score"] == 85
+    assert len(result["summary"]) <= 400 and result["summary"].endswith("palavra…")
+    assert len(result["strengths"]) == 5 and len(result["strengths"][0]) <= 160 and result["strengths"][0].endswith("…")
+    assert result["strengths"][1:] == ["ok"] * 4 and result["gaps"] == ["a"] * 5
+
+
+def test_evaluate_job_keeps_short_text_untouched_and_still_rejects_wrong_types(monkeypatch):
+    _fake_reply(monkeypatch, {"score": 5, "summary": "x" * 400, "strengths": ["y" * 160], "gaps": []})
+    assert ai_writer.evaluate_job({}, "profile", CONFIG)["summary"] == "x" * 400
+    for bad in ({"score": "5", "summary": "x", "strengths": [], "gaps": []},
+                {"score": 5.0, "summary": "x", "strengths": [], "gaps": []},
+                {"score": 5, "summary": 3, "strengths": [], "gaps": []},
+                {"score": 5, "summary": "x", "strengths": "a", "gaps": []},
+                {"score": 5, "summary": "x", "strengths": [], "gaps": [1]}):
+        _fake_reply(monkeypatch, bad)
+        assert ai_writer.evaluate_job({}, "profile", CONFIG) is None
+
+
+def test_tailor_resume_prompt_states_the_limits_and_normalizes(monkeypatch):
+    payload = {"language": "pt", "headline": LONG_WORDS, "summary": LONG_WORDS * 3, "skills": ["s"] * 30,
+               "positions": [{"index": 0, "bullets": [LONG_WORDS] + ["b"] * 7}]}
+    calls = _fake_reply(monkeypatch, payload)
+    result = ai_writer.tailor_resume({}, "profile", CONFIG)
+    system = calls[0]["system_prompt"]
+    assert all(term in system for term in ("160 characters", "900 characters", "25 skills", "6 bullets", "220 characters"))
+    assert len(result["headline"]) <= 160 and len(result["summary"]) <= 900
+    assert len(result["skills"]) == 25
+    bullets = result["positions"][0]["bullets"]
+    assert len(bullets) == 6 and len(bullets[0]) <= 220 and bullets[0].endswith("…")
+
+
+def test_tailor_resume_still_rejects_wrong_types(monkeypatch):
+    for bad in ({"language": "pt", "headline": 1, "summary": "x", "skills": [], "positions": []},
+                {"language": "pt", "headline": "x", "summary": "x", "skills": [1], "positions": []},
+                {"language": "pt", "headline": "x", "summary": "x", "skills": [], "positions": [{"index": 0, "bullets": [2]}]}):
+        _fake_reply(monkeypatch, bad)
+        assert ai_writer.tailor_resume({}, "profile", CONFIG) is None
+
+
+def test_cover_letter_has_its_own_system_prompt(monkeypatch):
+    calls = _fake_reply(monkeypatch, {"language": "pt", "text": "Olá, tenho experiência."})
+    assert ai_writer.write_cover_letter({}, "profile", CONFIG) == "Olá, tenho experiência."
+    system = calls[0]["system_prompt"]
+    assert "cover letter" in system and "Tailor a resume" not in system
+    assert "<job_posting>" in system and "1400" in system and "first person" in system
+    assert calls[0]["max_tokens"] >= 1800
+
+
+def test_cover_letter_between_1500_and_2000_is_cut_at_the_last_sentence(monkeypatch):
+    text = "Frase completa aqui. " * 80  # 1680 characters
+    _fake_reply(monkeypatch, {"language": "pt", "text": text})
+    result = ai_writer.write_cover_letter({}, "profile", CONFIG)
+    assert result is not None and len(result) <= 1500 and result.endswith(".")
+    assert result == text[:len(result)]
+
+
+def test_cover_letter_too_long_or_without_sentence_end_is_discarded(monkeypatch):
+    _fake_reply(monkeypatch, {"language": "pt", "text": "Frase. " * 400})
+    assert ai_writer.write_cover_letter({}, "profile", CONFIG) is None
+    _fake_reply(monkeypatch, {"language": "pt", "text": "semfim " * 250})
+    assert ai_writer.write_cover_letter({}, "profile", CONFIG) is None
+
+
+def test_answer_questions_has_its_own_system_prompt(monkeypatch):
+    calls = _fake_reply(monkeypatch, {"answers": []})
+    ai_writer.answer_questions({}, "profile", [{"qid": "q", "label": "L", "options": []}], CONFIG)
+    system = calls[0]["system_prompt"]
+    assert "Tailor a resume" not in system
+    assert "null" in system and "salary" in system and "exact" in system and "<company_questions>" in system and "<job_posting>" in system
