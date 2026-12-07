@@ -1,0 +1,24 @@
+# Unit do systemd para rodar o bot na Raspberry Pi (sem Docker).
+# Instalação: ver deploy/README.md, seção "Raspberry Pi (systemd)".
+[Unit]
+Description=LinkedIn Job Monitor Bot
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=fdavid
+WorkingDirectory=/home/fdavid/linkedinJob-bot
+Environment=PYTHONUNBUFFERED=1
+Environment=HEADLESS=true
+ExecStart=/home/fdavid/linkedinJob-bot/venv/bin/python bot/main.py
+# main.py converte SIGTERM em parada limpa (avisa no Telegram e fecha o navegador).
+KillSignal=SIGTERM
+TimeoutStopSec=60
+# Volta sozinho depois de queda; `systemctl stop` para de verdade.
+Restart=always
+RestartSec=30
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

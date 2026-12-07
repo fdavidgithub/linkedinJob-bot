@@ -26,3 +26,30 @@ testes e, se passarem, faz `git push` pro repositório do bot no servidor. O hoo
 A chave do GitHub Actions só consegue fazer `git push` no repositório do bot
 (`deploy/ci-deploy-gate`): sem shell, sem cópia de arquivos, sem túnel. Pra revogar, apague a
 linha `github-actions-deploy` de `~/.ssh/authorized_keys` no servidor.
+
+## Raspberry Pi (systemd)
+
+Produção alternativa, sem Docker: o bot roda num venv e é iniciado pelo systemd no boot.
+
+```bash
+git clone https://github.com/fdavidgithub/linkedinJob-bot.git ~/linkedinJob-bot
+cd ~/linkedinJob-bot
+python3 -m venv venv && venv/bin/pip install -r requirements.txt
+# copie .env, config.yaml e data/ para ~/linkedinJob-bot
+sudo install -m 644 deploy/linkedinjobs-bot.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now linkedinjobs-bot
+```
+
+Operação:
+
+```bash
+systemctl status linkedinjobs-bot          # ver se está rodando
+sudo systemctl restart linkedinjobs-bot    # reiniciar
+sudo systemctl stop linkedinjobs-bot       # parar de verdade
+journalctl -u linkedinjobs-bot -f          # log ao vivo (stdout/stderr)
+tail -f ~/linkedinJob-bot/logs/bot.log     # log do bot (rotativo)
+```
+
+Atualizar o código: `git pull` na pasta do bot. O hot reload reinicia o processo sozinho; mudança em
+`requirements.txt` exige `venv/bin/pip install -r requirements.txt` e `sudo systemctl restart linkedinjobs-bot`.
