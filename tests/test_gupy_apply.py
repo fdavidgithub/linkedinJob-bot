@@ -33,19 +33,28 @@ class Locator:
         self.page.clicks.append(self.selector)
         if self.selector == 'Finalizar candidatura' and self.page.fail_submit:
             raise RuntimeError('click failed')
-        self.page.index += 1
+        if not self.page.stuck:
+            self.page.index += 1
+
+    def wait_for(self, **kwargs):
+        if not self.count():
+            raise TimeoutError('not found')
 
 
 class Page:
     def __init__(self, stages):
         self.stages, self.index, self.clicks, self.filled = stages, 0, [], []
         self.fail_submit = False
+        self.stuck = False
+        self.extra = ''
+        self.url_steps = []
+        self.waits = 0
         self.url = 'https://company.gupy.io/candidates/applications/1/steps/1/curriculum'
 
     @property
     def soup(self):
         html = Path('tests/fixtures/gupy_apply_' + self.stages[self.index] + '.html').read_text()
-        return BeautifulSoup(html, 'html.parser')
+        return BeautifulSoup(html + self.extra, 'html.parser')
 
     def goto(self, *args, **kwargs):
         pass
@@ -57,10 +66,14 @@ class Page:
         return Locator(self, name, role)
 
     def evaluate(self, script):
+        if script == apply.SCREEN:
+            return '|'.join(tag.get_text(strip=True) for tag in self.soup.select('h1,h2,h3,button'))
         return self.questions if hasattr(self, 'questions') else []
 
     def wait_for_timeout(self, *args):
-        pass
+        self.waits += 1
+        if self.url_steps:
+            self.url = self.url_steps.pop(0)
 
 
 class Context:
@@ -143,6 +156,47 @@ def test_login_is_blocked():
     assert not submitted
 
 
+def test_signin_redirect_is_session_error():
+    page = Page(['welcome'])
+    page.url = 'https://company.gupy.io/candidates/signin'
+    result, submitted = run(page)
+    assert result.status == 'blocked' and result.detail == apply.SESSION_ERROR
+    assert not page.clicks and not submitted
+
+
+def test_password_field_is_session_error():
+    page = Page(['welcome'])
+    page.extra = '<input type="password">'
+    result, _ = run(page)
+    assert result.status == 'blocked' and result.detail == apply.SESSION_ERROR
+    assert not page.clicks
+
+
+def test_slow_sso_that_ends_logged_in_continues():
+    page = Page(['personalize_modal', 'personalization', 'finished'])
+    page.url = 'https://company.gupy.io/candidates/auth'
+    page.url_steps = ['https://company.gupy.io/candidates/auth'] * 6 + ['https://company.gupy.io/candidates/applications/1/steps/1/curriculum']
+    result, _ = run(page)
+    assert result.status == 'applied'
+    assert page.waits >= 6
+
+
+def test_sso_that_never_finishes_is_session_error():
+    page = Page(['welcome'])
+    page.url = 'https://company.gupy.io/candidates/auth'
+    result, _ = run(page)
+    assert result.detail == apply.SESSION_ERROR
+    assert page.waits <= 40
+
+
+def test_captcha_is_not_a_session_error():
+    page = Page(['welcome'])
+    page.extra = '<iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe>'
+    result, _ = run(page)
+    assert result.status == 'blocked' and result.detail == apply.CAPTCHA_ERROR == 'CAPTCHA na Gupy'
+    assert not page.clicks
+
+
 def test_unknown_step_is_blocked():
     page = Page(['finished'])
     result, submitted = run(page)
@@ -160,3 +214,38 @@ def test_complete_sequence_with_saved_and_generated_answers():
     assert result.status == 'applied' and submitted
     assert [entry['value'] for entry in result.filled] == ['Python', 'Technology', 'Hello']
     assert page.clicks == ['Continuar', 'Salvar e continuar', 'Responder agora', 'Salvar e continuar', 'Personalizar candidatura', 'Finalizar candidatura']
+
+
+def test_screen_that_does_not_change_is_blocked_without_repeating_the_ai():
+    page = Page(['questions'])
+    page.stuck = True
+    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Area?', 'type': 'text', 'required': True, 'options': []}]
+    calls = []
+    result, submitted = run(page, ai=lambda questions: calls.append(questions) or {'q1': 'Python'})
+    assert result.status == 'blocked' and result.detail == apply.NOT_ADVANCING
+    assert len(calls) == 1
+    assert page.clicks == ['Salvar e continuar']
+    assert not submitted
+
+
+def test_stuck_welcome_screen_is_blocked():
+    page = Page(['welcome'])
+    page.stuck = True
+    result, _ = run(page)
+    assert result.status == 'blocked' and result.detail == apply.NOT_ADVANCING
+    assert page.clicks == ['Continuar']
+    assert page.waits >= 1
+
+
+def test_ai_is_called_at_most_once_per_run():
+    page = Page(['questions', 'questions', 'personalization', 'finished'])
+    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Area?', 'type': 'text', 'required': False, 'options': []}]
+    calls = []
+    result, _ = run(page, ai=lambda questions: calls.append(questions) or {})
+    assert len(calls) <= 1
+
+
+def test_missing_success_heading_is_unconfirmed():
+    page = Page(['personalization', 'personalization'])
+    result, submitted = run(page)
+    assert result.status == 'submitted_unconfirmed' and submitted

@@ -178,8 +178,14 @@ com o motivo.
   em outras vagas. A resposta gerada pela IA não é salva, porque depende da vaga.
 - **Limite diário:** `gupy.application.max_auto_per_day` (padrão 1, ver [Configuração](#configuração)).
   Vaga aprovada acima do limite fica na fila; o bot avisa uma vez e envia no dia seguinte.
-- **Sessão expirada** (a Gupy pede login; CAPTCHA recebe a mesma mensagem): a vaga vai pro manual com o
-  motivo, e o bot avisa para reimportar os cookies (no máximo uma vez por dia).
+- **Sessão expirada** (a Gupy leva para `/candidates/signin`, o login não conclui depois de ~15 s de
+  SSO, ou aparece campo de senha): a vaga vai pro manual com o motivo, e o bot avisa para reimportar os
+  cookies (no máximo uma vez por dia).
+- **CAPTCHA:** a vaga vai pro manual com o motivo "CAPTCHA na Gupy", sem o aviso de reimportar cookies
+  (a sessão está boa).
+- **Tela que não avança:** se depois de um clique a Gupy não muda de tela em ~15 s, a vaga vai pro manual
+  ("A Gupy não avançou de passo") em vez de repetir o passo. A IA das perguntas roda no máximo uma vez
+  por execução.
 - **Vaga encerrada** ou página da vaga indisponível: vai pro manual com o motivo.
 - **Rascunho:** abrir a candidatura na Gupy já cria um rascunho na sua conta, inclusive no dry run.
 - **Duplicidade:** a Gupy não mostra "já inscrito". Se você se candidatou a uma vaga por fora do bot, o

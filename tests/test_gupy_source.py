@@ -101,3 +101,11 @@ def test_session_notice_is_sent_once_per_day(monkeypatch, telegram):
         item = {'job': {'id': job_id}, 'resume_path': 'unused'}
         source._manual(job_id, item, module.apply.SESSION_ERROR)
     assert len([message for message in telegram.of('sendMessage') if 'Reimporte' in message['text']]) == 1
+
+
+def test_captcha_does_not_send_cookie_notice(monkeypatch, telegram):
+    source = GupySource()
+    monkeypatch.setattr(source.views, 'send_manual_application', lambda *args: True)
+    item = {'job': {'id': 'gp-1'}, 'resume_path': 'unused'}
+    source._manual('gp-1', item, module.apply.CAPTCHA_ERROR)
+    assert not [message for message in telegram.of('sendMessage') if 'Reimporte' in message['text']]

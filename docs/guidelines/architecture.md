@@ -256,7 +256,7 @@ Cada módulo tem uma responsabilidade única.
   viram "Não"), "Salvar e continuar", perguntas da empresa (`EXTRACT_QUESTIONS`, ignora `disabled`; ordem salário →
   respostas salvas → IA → `needs_answers` antes de "Salvar e continuar"), texto em
   `#personalization-step-text-area`, "Finalizar candidatura". Sucesso = "Candidatura finalizada!" visível depois do
-  clique. Login, CAPTCHA ou passo desconhecido → `blocked`; erro depois do clique → `submitted_unconfirmed`.
+  clique. Depois do `goto` espera o SSO (até ~15 s); `/candidates/signin`, `/login` ou campo de senha → `blocked` com `SESSION_ERROR` (único motivo que dispara o aviso de cookies); CAPTCHA → `blocked` "CAPTCHA na Gupy"; tela que não muda depois de um clique (~15 s) → `blocked` "A Gupy não avançou de passo"; a IA das perguntas roda no máximo uma vez por execução. Passo desconhecido → `blocked`; erro depois do clique → `submitted_unconfirmed`.
   `dry_run=True` para antes do clique de envio e do "Salvar e continuar" das perguntas. Devolve `Outcome` com `filled`.
 - **`sources/gupy/texts.py`** — `validate_text` (número que não está no perfil → `None`) e `validate_answer`
   (resposta vazia ou com mais de 1000 caracteres → `None`); reaproveita `resume._NUMBERS`.

@@ -221,8 +221,11 @@ adiciona o atributo na própria fixture carregada.
 - `run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_run=False) ->
   apply_form.Outcome`: abre `browser.new_context(storage_state=GUPY_AUTH_PATH)`, vai para
   `item["application_url"]` e segue os passos descobertos na Tarefa 2 (máx. 5).
-  - Redirecionamento para login, campo de senha ou CAPTCHA (`apply_form.detect_blockers`) →
-    `blocked` ("Sessão da Gupy expirada ou login exigido"). Nesse caso o bot também avisa no
+  - Depois do `goto`, espera até ~15 s o SSO terminar (URL deixa `/candidates/auth`). Logado =
+    URL com `/candidates/applications/`. Redirecionamento para `/candidates/signin`, `/login`,
+    `/candidates/auth` (após o tempo) ou campo de senha →
+    `blocked` ("Sessão da Gupy expirada ou login exigido"). CAPTCHA (`apply_form.has_captcha`) →
+    `blocked` com motivo próprio ("CAPTCHA na Gupy"), **sem** o aviso de cookies (revisão). Nesse caso o bot também avisa no
     Telegram para reimportar os cookies, uma vez por dia.
   - Passos (§5): "Continuar" → "Dados adicionais" (rádios fixos marcados "Não" se vazios)
     → "Salvar e continuar" → [se aparecer "Responder agora": perguntas da empresa] → modal
@@ -235,8 +238,11 @@ adiciona o atributo na própria fixture carregada.
     (as respostas não podem ser editadas depois).
   - `textarea#personalization-step-text-area` recebe `item["cover_letter"]`, apagando o que
     estiver lá. As habilidades destacadas não são mexidas.
-  - `on_submit()` antes do clique final. Sucesso = "Candidatura finalizada!" visível e
-    ausente antes do clique. Erro depois do clique ou título ausente →
+  - Depois de cada clique de avanço, espera a tela mudar (cabeçalhos e botões visíveis; até
+    ~15 s). Sem mudança → `blocked` ("A Gupy não avançou de passo"), sem repetir o passo. A IA
+    das perguntas roda no máximo uma vez por execução (revisão).
+  - `on_submit()` antes do clique final. Sucesso = "Candidatura finalizada!" (`wait_for` até
+    ~15 s) e ausente antes do clique. Erro depois do clique ou título ausente →
     `submitted_unconfirmed`.
   - `dry_run=True`: preenche tudo, não clica em enviar e devolve
     `Outcome("submitted_unconfirmed", "Simulation only")` com as respostas usadas (campo novo
