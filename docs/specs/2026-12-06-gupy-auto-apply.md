@@ -281,7 +281,9 @@ adiciona o atributo na própria fixture carregada.
   configurada"), e o bloqueio quando houver. Nada é enviado. A mensagem avisa que **a Gupy
   cria um rascunho de candidatura ao abrir a vaga** (§5) e que as perguntas da empresa
   **não** são salvas no dry run: o dry run para antes do "Salvar e continuar" delas, porque
-  essas respostas não podem ser editadas depois.
+  essas respostas não podem ser editadas depois. Exceção: se todos os campos da tela estão
+  desabilitados (já respondidos, nada novo seria gravado), o dry run salva e continua até a
+  personalização, onde para antes de "Finalizar candidatura".
 - Snapshots novos para as três mensagens.
 
 ### RF9 — Dry run com navegador (`bot/dry_run.py`, `JobBoardSource.simulate_cycle`)

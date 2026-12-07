@@ -408,6 +408,27 @@ def test_all_disabled_company_questions_are_saved_and_the_flow_continues():
     assert page.clicks[0] == 'Salvar e continuar'
 
 
+def test_dry_run_with_all_disabled_questions_reaches_personalization_and_never_finishes(caplog):
+    caplog.set_level('INFO')
+    page = Page(['questions', 'personalize_modal', 'personalization', 'finished'])
+    page.questions = []
+    result, submitted = run(page, dry_run=True)
+    assert result.status == 'submitted_unconfirmed'
+    assert page.clicks[0] == 'Salvar e continuar'
+    assert 'Finalizar candidatura' not in page.clicks and not submitted
+    assert any(f['label'] == 'Texto de apresentação' for f in result.filled)
+    assert 'nothing new would be saved' in caplog.text and 'stopping before finishing' in caplog.text
+
+
+def test_dry_run_with_an_enabled_question_still_stops_before_saving(caplog):
+    caplog.set_level('INFO')
+    page = Page(['questions'])
+    page.questions = [{'qid': 'q1', 'name': 'x', 'label': 'Why?', 'type': 'text', 'required': True, 'options': []}]
+    result, _ = run(page, dry_run=True, answers={'why': 'Python'})
+    assert result.status == 'submitted_unconfirmed' and not page.clicks
+    assert 'stopping before saving the questions' in caplog.text
+
+
 def test_first_step_that_renders_late_after_sso_is_awaited():
     page = TransitionPage(['loading', 'welcome', 'personalize_modal', 'personalization', 'finished'], settle_after=4)
     result, _ = run(page)

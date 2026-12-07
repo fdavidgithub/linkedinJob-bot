@@ -360,6 +360,8 @@ primeira vaga enviada ao Telegram com canal automático percorre o formulário i
 enviar**, e a simulação manda o texto de apresentação, as respostas e o que bloquearia a candidatura.
 Na Gupy, abrir a vaga cria um rascunho na sua conta, e as perguntas da empresa **não são salvas** no
 dry run: ele para antes de confirmá-las, porque essas respostas não podem ser editadas depois.
+Se todas as perguntas já estiverem respondidas (campos desabilitados), nada novo seria gravado, então
+ele segue até a personalização e para antes de "Finalizar candidatura".
 Quando a vaga não tem canal automático (sessão ausente, vaga encerrada, falha ao ler a página), a
 simulação manda uma linha `Candidatura não simulada: <motivo>` (uma vez por rodada e por fonte) em vez
 de pular em silêncio.

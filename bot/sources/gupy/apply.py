@@ -302,9 +302,11 @@ def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_
                 if missing:
                     log.info("Gupy application needs answers: %d question(s) sent to Telegram", len(missing))
                     return apply_form.Outcome('needs_answers', questions=missing, filled=filled)
-                if dry_run:
-                    log.info("Gupy dry run: stopping before saving the questions")
+                if dry_run and questions:
+                    log.info("Gupy dry run: stopping before saving the questions (%d enabled field(s) would be recorded)", len(questions))
                     return apply_form.Outcome('submitted_unconfirmed', 'Simulation only', filled=filled)
+                if dry_run:
+                    log.info("Gupy dry run: all company questions are disabled, nothing new would be saved; saving and continuing to the personalization")
                 button = _visible(page, SAVE)
                 if not button:
                     return _blocked(UNKNOWN_STEP)
