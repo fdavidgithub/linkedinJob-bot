@@ -42,3 +42,23 @@ def test_sensitive_questions_are_detected(label):
 ])
 def test_regular_questions_are_not_sensitive(label):
     assert not texts.is_sensitive(label)
+
+
+@pytest.mark.parametrize("label", [
+    "Quantos anos você tem?", "Você é maior de 18 anos?", "Qual é o seu gênero?", "Do you have a disability?",
+    "What is your race?", "Você se considera preto ou branca?", "Você é afrodescendente?", "Você é mulher?",
+    "Está gestante?", "Possui laudo médico?", "Informe o CID", "Qual a sua nacionalidade?", "Are you a veteran?",
+    "What is your age?", "Date of birth", "Are you pregnant?", "Any criminal record?", "What is your ethnicity?",
+    "Qual o seu gender?", "Você é maior de 21 anos de idade?",
+])
+def test_additional_sensitive_questions_are_detected(label):
+    assert texts.is_sensitive(label)
+
+
+@pytest.mark.parametrize("label", [
+    "Quantos anos de experiência com Python?", "Qual sua área de atuação?", "Descreva uma atividade recente",
+    "Experiência com stage/age de pipelines?", "Há quantos anos você trabalha com dados?", "Experience with image processing and storage?",
+    "Deixe em branco se não se aplica", "Qual seu tempo de casa em anos?",
+])
+def test_technical_questions_are_not_sensitive_by_the_new_terms(label):
+    assert not texts.is_sensitive(label)

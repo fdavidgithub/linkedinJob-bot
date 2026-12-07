@@ -15,8 +15,17 @@ SENSITIVE_TERMS = (
     "cpf", "rg", "cnh", "documento", "documentos", "passaporte", "declaro", "declaracao", "veracidade",
     "verdadeiras", "verdadeiro", "consentimento", "consinto", "consentir", "autorizo", "autorizacao", "concordo", "lgpd",
     "termo de uso", "termos de uso", "ciente",
+    "quantos anos voce tem", "preto", "preta", "branca", "afrodescendente", "mulher", "homem", "gestante", "gravida",
+    "laudo", "cid", "doenca", "nacionalidade",
+    # English. "age" alone is left out (it matches technical text such as "stage/age"), so only the personal phrases are listed.
+    "disability", "disabled", "race", "ethnicity", "gender", "veteran", "your age", "how old are you", "date of birth",
+    "pregnant", "criminal record",
 )
-_SENSITIVE = re.compile(r"\b(?:" + "|".join(re.escape(term) for term in SENSITIVE_TERMS) + r")\b")
+# Regex terms, also matched as whole words ("maior de 18 anos"); "anos" alone is never sensitive.
+SENSITIVE_PATTERNS = (r"maior de \d+ anos",)
+_SENSITIVE = re.compile(
+    r"\b(?:" + "|".join([re.escape(term) for term in SENSITIVE_TERMS] + list(SENSITIVE_PATTERNS)) + r")\b"
+)
 
 
 def is_sensitive(label):
