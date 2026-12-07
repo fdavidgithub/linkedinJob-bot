@@ -62,6 +62,7 @@ Fixadas em `requirements.txt`:
 - `requests==2.34.2`: chamadas HTTP (Telegram, leitura da página da vaga no LinkedIn e na Gupy, e busca na página pública da Gupy).
 - `beautifulsoup4==4.12.3`: leitura da página pública da vaga (`applyUrl`) e do formulário.
 - `python-docx==1.2.0`: geração do currículo `.docx`.
+- `tzdata==2025.2`: base de fusos horários para o `zoneinfo` (`America/Sao_Paulo`, usado no limite diário de candidaturas automáticas); a imagem Docker não garante a base de fusos do sistema.
 
 ### Infraestrutura (IaC)
 
