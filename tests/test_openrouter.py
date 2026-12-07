@@ -1,0 +1,79 @@
+import pytest
+import requests
+from bot import ai_writer
+
+
+class Response:
+    def __init__(self, status, payload):
+        self.status_code, self.payload = status, payload
+
+    def json(self):
+        if isinstance(self.payload, Exception):
+            raise self.payload
+        return self.payload
+
+
+def ok(content):
+    return Response(200, {'choices': [{'message': {'content': content}}]})
+
+
+@pytest.fixture
+def api(monkeypatch):
+    calls, outcomes = [], []
+    monkeypatch.setenv('PROVIDER_API_KEY', 'secret')
+    monkeypatch.setenv('AI_REQUEST_TIMEOUT_SECONDS', '17')
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+    monkeypatch.setattr(requests, 'post', post)
+    return calls, outcomes
+
+
+def test_payload_and_text(api):
+    calls, outcomes = api
+    outcomes.append(ok('  hello  '))
+    assert ai_writer._generate_with_openrouter('user', 'model', 'system', 123) == 'hello'
+    url, args = calls[0]
+    assert url == 'https://openrouter.ai/api/v1/chat/completions'
+    assert args['headers'] == {'Authorization': 'Bearer secret', 'Content-Type': 'application/json', 'X-Title': 'linkedinJob-bot'}
+    assert args['json'] == {'model': 'model', 'messages': [{'role': 'system', 'content': 'system'}, {'role': 'user', 'content': 'user'}], 'max_tokens': 123}
+    assert args['timeout'] == 17
+
+
+def test_content_parts(api):
+    api[1].append(ok([{'type': 'text', 'text': ' hello '}, {'type': 'text', 'text': 'world '}]))
+    assert ai_writer._generate_with_openrouter('p', 'm') == 'hello world'
+
+
+@pytest.mark.parametrize('failure', [Response(429, {}), Response(503, {}), requests.Timeout('timeout'), requests.ConnectionError('network')])
+def test_retry_transient(api, failure):
+    api[1].extend([failure, ok('ok')])
+    assert ai_writer._generate_with_openrouter('p', 'm') == 'ok'
+    assert len(api[0]) == 2
+
+
+def test_exhaustion(api):
+    api[1].extend([Response(503, {}) for _ in range(4)])
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert len(api[0]) == 4
+
+
+@pytest.mark.parametrize('response', [Response(400, {}), Response(200, {'error': 'bad'}), Response(200, ValueError('bad json')), Response(200, requests.exceptions.JSONDecodeError('bad json', '', 0)), Response(200, {'choices': []}), ok(None)])
+def test_permanent_errors(api, response):
+    api[1].append(response)
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert len(api[0]) == 1
+
+
+def test_missing_key(api, monkeypatch):
+    monkeypatch.delenv('PROVIDER_API_KEY')
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert not api[0]
+
+
+def test_evaluate_job_integration(api):
+    api[1].append(ok('{"score":70,"summary":"ok","strengths":[],"gaps":[]}'))
+    assert ai_writer.evaluate_job({}, 'profile', {'ai': {'provider': 'openrouter'}})['score'] == 70

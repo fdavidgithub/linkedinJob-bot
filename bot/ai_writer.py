@@ -1,6 +1,8 @@
 import os
 import time
 
+import requests
+
 from bot.logger_setup import get_logger
 
 log = get_logger(__name__)
@@ -27,10 +29,21 @@ def _is_timeout(exc: Exception) -> bool:
     return isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
 
 
+def _api_key(legacy_var: str | None, provider_label: str) -> str | None:
+    key = os.environ.get("PROVIDER_API_KEY", "").strip()
+    if key:
+        return key
+    legacy_key = os.environ.get(legacy_var, "").strip() if legacy_var else ""
+    if legacy_key:
+        log.warning("%s está obsoleta; renomeie para PROVIDER_API_KEY no .env.", legacy_var)
+        return legacy_key
+    log.warning("PROVIDER_API_KEY não configurada — não é possível usar a IA via %s.", provider_label)
+    return None
+
+
 def _generate_with_anthropic(user_prompt: str, model: str, system_prompt: str = "" , max_tokens: int = 600) -> str | None:
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    api_key = _api_key("ANTHROPIC_API_KEY", "Anthropic")
     if not api_key:
-        log.warning("ANTHROPIC_API_KEY não configurada — não é possível gerar proposta via Anthropic.")
         return None
     try:
         from anthropic import Anthropic
@@ -53,9 +66,8 @@ def _generate_with_anthropic(user_prompt: str, model: str, system_prompt: str = 
 
 
 def _generate_with_gemini(user_prompt: str, model: str, system_prompt: str = "", max_tokens: int = 1200) -> str | None:
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = _api_key("GEMINI_API_KEY", "Gemini")
     if not api_key:
-        log.warning("GEMINI_API_KEY não configurada — não é possível gerar proposta via Gemini.")
         return None
     try:
         from google import genai
@@ -93,9 +105,57 @@ def _generate_with_gemini(user_prompt: str, model: str, system_prompt: str = "",
     return None
 
 
+_OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def _openrouter_chat(messages: list[dict], model: str, max_tokens: int) -> str | None:
+    api_key = _api_key(None, "OpenRouter")
+    if not api_key:
+        return None
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "X-Title": "linkedinJob-bot"}
+    payload = {"model": model, "messages": messages, "max_tokens": max_tokens}
+    waits = [0, 3, 8, 15]
+    for attempt, wait in enumerate(waits, start=1):
+        if wait:
+            time.sleep(wait)
+        try:
+            response = requests.post(_OPENROUTER_URL, headers=headers, json=payload, timeout=request_timeout_seconds())
+            if response.status_code == 429 or 500 <= response.status_code < 600:
+                log.warning("Falha transitória no OpenRouter (tentativa %d/%d): HTTP %s", attempt, len(waits), response.status_code)
+                continue
+            if not 200 <= response.status_code < 300:
+                log.warning("Falha no OpenRouter: HTTP %s", response.status_code)
+                return None
+            data = response.json()
+            if not isinstance(data, dict) or data.get("error"):
+                log.warning("Resposta de erro do OpenRouter")
+                return None
+            content = data["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                content = "".join(part["text"] for part in content if part.get("type") == "text")
+            if not isinstance(content, str):
+                raise ValueError("invalid content")
+            return content.strip()
+        except requests.exceptions.JSONDecodeError as exc:
+            log.warning("Resposta inválida do OpenRouter: %s", exc)
+            return None
+        except requests.RequestException as exc:
+            log.warning("Falha de rede no OpenRouter (tentativa %d/%d): %s", attempt, len(waits), exc)
+        except Exception as exc:
+            log.warning("Resposta inválida do OpenRouter: %s", exc)
+            return None
+    return None
+
+
+def _generate_with_openrouter(user_prompt: str, model: str, system_prompt: str = "", max_tokens: int = 1200) -> str | None:
+    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
+    return _openrouter_chat(messages, model, max_tokens)
+
+
 _PROVIDERS = {
     "anthropic": (_generate_with_anthropic, "claude-sonnet-5"),
     "gemini": (_generate_with_gemini, "gemini-3.6-flash"),
+    "openrouter": (_generate_with_openrouter, "openrouter/auto"),
 }
 
 
@@ -104,8 +164,10 @@ def resolve_provider(config: dict):
     if settings is None:
         legacy = config.get("proposal") or {}
         settings = {"provider": legacy.get("ia_provider"), "model": legacy.get("ia_model")}
-    provider = _PROVIDERS.get(settings.get("provider"))
+    name = settings.get("provider") or "gemini"
+    provider = _PROVIDERS.get(name)
     if provider is None:
+        log.warning("ai.provider %r desconhecido (use 'anthropic', 'gemini', 'openrouter').", name)
         return None
     return provider[0], settings.get("model") or provider[1]
 

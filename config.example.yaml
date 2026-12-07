@@ -1,4 +1,5 @@
-# Provedor de IA para avaliar vagas e personalizar currículos.
+# Provedor de IA para avaliar vagas e personalizar currículos: anthropic | gemini | openrouter.
+# O padrão é gemini. No OpenRouter, use um modelo como anthropic/claude-sonnet-5.
 ai:
   provider: gemini
   model: gemini-3.6-flash

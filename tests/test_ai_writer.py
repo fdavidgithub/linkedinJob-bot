@@ -16,7 +16,7 @@ def test_cover_letter_rejects_long_invalid_and_missing_provider(monkeypatch):
     import json
     monkeypatch.setitem(ai_writer._PROVIDERS, "fake", (lambda *a, **k: json.dumps({"language": "pt", "text": "x" * 1501}), "model"))
     assert ai_writer.write_cover_letter({}, "", {"ai": {"provider": "fake"}}) is None
-    assert ai_writer.write_cover_letter({}, "", {}) is None
+    assert ai_writer.write_cover_letter({}, "", {"ai": {"provider": "unknown"}}) is None
     monkeypatch.setitem(ai_writer._PROVIDERS, "fake", (lambda *a, **k: "invalid", "model"))
     assert ai_writer.write_cover_letter({}, "", {"ai": {"provider": "fake"}}) is None
 
@@ -153,7 +153,7 @@ def _fake_gemini(monkeypatch, outcomes):
     _FakeGeminiClient.instances, _FakeGeminiClient.outcomes = [], list(outcomes)
     monkeypatch.setattr(genai, "Client", _FakeGeminiClient)
     monkeypatch.setattr(ai_writer.time, "sleep", lambda *_: None)
-    monkeypatch.setenv("GEMINI_API_KEY", "key")
+    monkeypatch.setenv("PROVIDER_API_KEY", "key")
 
 
 def test_gemini_client_receives_default_timeout_in_milliseconds(monkeypatch):
@@ -161,6 +161,7 @@ def test_gemini_client_receives_default_timeout_in_milliseconds(monkeypatch):
     _fake_gemini(monkeypatch, ["ok"])
     assert ai_writer._generate_with_gemini("p", "m") == "ok"
     assert _FakeGeminiClient.instances[0].kwargs["http_options"].timeout == 60000
+    assert _FakeGeminiClient.instances[0].kwargs["api_key"] == "key"
 
 
 def test_gemini_client_uses_env_timeout(monkeypatch):
@@ -203,10 +204,11 @@ def test_anthropic_client_receives_timeout(monkeypatch):
             return type("R", (), {"content": [type("B", (), {"type": "text", "text": " hi "})()]})()
 
     monkeypatch.setattr(anthropic, "Anthropic", FakeAnthropic)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
+    monkeypatch.setenv("PROVIDER_API_KEY", "key")
     monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", "20")
     assert ai_writer._generate_with_anthropic("p", "m") == "hi"
     assert seen["timeout"] == 20
+    assert seen["api_key"] == "key"
 
 
 def _fake_reply(monkeypatch, payload):
@@ -302,3 +304,48 @@ def test_answer_questions_has_its_own_system_prompt(monkeypatch):
     system = calls[0]["system_prompt"]
     assert "Tailor a resume" not in system
     assert "null" in system and "salary" in system and "exact" in system and "<company_questions>" in system and "<job_posting>" in system
+
+@pytest.mark.parametrize('legacy,label', [('GEMINI_API_KEY', 'Gemini'), ('ANTHROPIC_API_KEY', 'Anthropic')])
+def test_api_key_precedence_and_legacy(monkeypatch, caplog, legacy, label):
+    monkeypatch.setenv(legacy, ' old ')
+    monkeypatch.setenv('PROVIDER_API_KEY', ' new ')
+    assert ai_writer._api_key(legacy, label) == 'new'
+    assert 'obsoleta' not in caplog.text
+    monkeypatch.delenv('PROVIDER_API_KEY')
+    assert ai_writer._api_key(legacy, label) == 'old'
+    assert f'{legacy} está obsoleta' in caplog.text
+    monkeypatch.delenv(legacy)
+    assert ai_writer._api_key(legacy, label) is None
+    assert 'PROVIDER_API_KEY não configurada' in caplog.text
+
+
+@pytest.mark.parametrize('config,name,model', [
+    ({}, 'gemini', 'gemini-3.6-flash'), ({'ai': {}}, 'gemini', 'gemini-3.6-flash'),
+    ({'ai': {'provider': ''}}, 'gemini', 'gemini-3.6-flash'),
+    ({'ai': {'provider': None}}, 'gemini', 'gemini-3.6-flash'),
+    ({'proposal': {'ia_provider': 'anthropic', 'ia_model': 'custom'}}, 'anthropic', 'custom'),
+    ({'ai': {'provider': 'anthropic'}}, 'anthropic', 'claude-sonnet-5'),
+    ({'ai': {'provider': 'gemini', 'model': 'custom'}}, 'gemini', 'custom'),
+    ({'ai': {'provider': 'openrouter'}}, 'openrouter', 'openrouter/auto'),
+])
+def test_resolve_provider_defaults_and_models(config, name, model):
+    assert ai_writer.resolve_provider(config) == (ai_writer._PROVIDERS[name][0], model)
+
+
+def test_unknown_provider_warns(caplog):
+    assert ai_writer.resolve_provider({'ai': {'provider': 'unknown'}}) is None
+    assert "ai.provider 'unknown' desconhecido" in caplog.text
+    assert "'openrouter'" in caplog.text
+
+
+@pytest.mark.parametrize("name,legacy", [("gemini", "GEMINI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")])
+def test_provider_without_key_does_not_construct_client(monkeypatch, name, legacy):
+    import anthropic
+    from google import genai
+    monkeypatch.delenv("PROVIDER_API_KEY", raising=False)
+    monkeypatch.delenv(legacy, raising=False)
+    def unexpected(**kwargs):
+        pytest.fail("client should not be constructed without a key")
+    monkeypatch.setattr(anthropic, "Anthropic", unexpected)
+    monkeypatch.setattr(genai, "Client", unexpected)
+    assert ai_writer._PROVIDERS[name][0]("p", "m") is None
