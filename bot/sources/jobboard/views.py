@@ -146,6 +146,19 @@ class JobBoardViews:
     def daily_limit_text(self, job, limit):
         return daily_limit_text(job, limit, self.TAG)
 
+    def gupy_success_text(self, item):
+        job = item.get('job') or {}
+        text = f"{self.TAG} ✅ Candidatura enviada: {esc(job.get('title') or '')} — {esc(job.get('company') or '')}"
+        steps = [esc(step.get('name') or '') for step in job.get('gupy_steps') or [] if step.get('category') not in ('registration', 'hiring')]
+        if steps:
+            text += '\nPróximas etapas: ' + ', '.join(steps)
+        if item.get('cover_letter') is None:
+            text += '\nEnviada sem texto de apresentação gerado'
+        return text
+
+    def gupy_session_text(self):
+        return f'{self.TAG} 🔑 Sessão da Gupy expirada. Reimporte os cookies (python bot/import_cookies.py --site gupy). Vaga enviada pro manual.'
+
     def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False, detects_easy_apply=True, blocked_hint=DEFAULT_BLOCKED_HINT):
         self.TAG = tag
         self.source_name = source_name

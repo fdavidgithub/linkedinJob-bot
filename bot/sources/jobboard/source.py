@@ -290,6 +290,9 @@ class JobBoardSource(JobSource):
     def run_auto_application(self, item, facts, answers, on_submit, dry_run=False):
         return apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=on_submit)
 
+    def success_text(self, item):
+        return f"{self.views.TAG} ✅ Candidatura enviada"
+
     def tick(self, config):
         if self._browser is None:
             return
@@ -339,8 +342,8 @@ class JobBoardSource(JobSource):
                 item["status"] = outcome.status
                 self.answers.set_item(job_id, item)
                 self.store.update_status(job_id, outcome.status)
-                text = "✅ Candidatura enviada" if outcome.status == "applied" else "⚠️ Envio sem confirmação; confira no site."
-                telegram_api.send_message(f"{self.views.TAG} {text}")
+                text = self.success_text(item) if outcome.status == "applied" else f"{self.views.TAG} ⚠️ Envio sem confirmação; confira no site."
+                telegram_api.send_message(text)
             elif outcome.status == "needs_answers":
                 item["rounds"] = item.get("rounds", 0) + 1
                 if item["rounds"] > 3:
