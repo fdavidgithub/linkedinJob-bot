@@ -16,8 +16,21 @@ class ProfileError(Exception):
     pass
 
 
+_NON_LATIN_SCRIPTS = frozenset((
+    "CYRILLIC", "GREEK", "ARABIC", "HEBREW", "CJK", "HIRAGANA", "KATAKANA", "HANGUL", "THAI", "DEVANAGARI", "ARMENIAN",
+    "GEORGIAN", "BENGALI", "TAMIL", "TELUGU", "GUJARATI", "GURMUKHI", "KANNADA", "MALAYALAM", "SINHALA", "LAO", "TIBETAN",
+    "MYANMAR", "KHMER", "MONGOLIAN", "ETHIOPIC", "SYRIAC", "THAANA", "BOPOMOFO", "COPTIC",
+))
+
+
 def _has_non_latin(text) -> bool:
-    return any(c.isalpha() and not unicodedata.name(c, "LATIN").startswith("LATIN") for c in str(text or ""))
+    """True when a letter belongs to a real non-Latin script (not "º", "µ", fullwidth Latin or modifier letters)."""
+    for char in str(text or ""):
+        if char.isalpha():
+            words = unicodedata.name(char, "").split(" ", 1)
+            if words[0] in _NON_LATIN_SCRIPTS:
+                return True
+    return False
 
 
 _CACHE = {}
