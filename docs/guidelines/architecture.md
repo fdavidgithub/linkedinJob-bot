@@ -46,7 +46,8 @@ bot/
     ├── indeed/             # Fonte Indeed (JobSpy): IndeedSource (prefixo in-)
     ├── glassdoor/          # Fonte Glassdoor (JobSpy): GlassdoorSource (prefixo gd-), sempre manual
     └── gupy/               # Fonte Gupy (página pública, sem JobSpy): GupySource (prefixo gp-), candidatura automática com sessão
-        ├── client.py       #   busca na página pública, leitura da página da vaga (fetch_job_details), normalização, GUPY_AUTH_PATH
+        ├── client.py       #   busca na página pública, leitura da página da vaga (fetch_job_details), normalização (reexporta GUPY_AUTH_PATH)
+        ├── paths.py        #   GUPY_AUTH_PATH (módulo leve, usado também pelo import_cookies sem importar o cliente)
         ├── source.py       #   GupySource: descarta banco de talentos e prazo vencido; canal auto_form
         ├── apply.py        #   fluxo da candidatura no navegador (passos e perguntas da Gupy)
         └── texts.py        #   valida o texto de apresentação e as respostas geradas pela IA
@@ -241,7 +242,7 @@ Cada módulo tem uma responsabilidade única.
   `blocked`; outro erro ou HTML sem `__NEXT_DATA__` → erro registrado e segue), `parse_page`,
   `normalize_job` (host da `jobUrl` termina em `.gupy.io`; `on-site` → `onsite`; tipo → `clt`/`pj`).
   `accept_job` descarta banco de talentos e prazo vencido, sem registrar. `client.fetch_job_details(job_url)` lê o
-  `__NEXT_DATA__` da página da vaga (`job_id`, `apply_url`, `open`, `steps`; erro → `None`), e `GUPY_AUTH_PATH`
+  `__NEXT_DATA__` da página da vaga (`job_id`, `apply_url`, `open`, `steps`; erro → `None`), e a reexportação de `GUPY_AUTH_PATH` (definido em `paths.py`)
   aponta para `data/gupy_auth_state.json`. `auto_channel = "auto_form"`. `application_channel`: sem `auto_apply` →
   `manual`; sem sessão → `manual` ("Sessão da Gupy não importada"); página indisponível ou vaga encerrada →
   `manual` com o motivo; senão grava `application_url` e `gupy_steps` no job e devolve `auto_form`. `start` só
@@ -305,7 +306,7 @@ Cada módulo tem uma responsabilidade única.
 - **`email_sender.py`** — SMTP: `send(to, subject, body, attachment, body_html, bcc)` → `(ok, detalhe)`,
   nunca levanta exceção. `render_links` gera o HTML de `[texto](url)`.
 - **`import_cookies.py`** — cookies do Cookie-Editor → `data/<site>_auth_state.json` (`storage_state`
-  do Playwright), validando o login. `SITES = {"linkedin", "gupy"}` (`--site`, padrão `linkedin`). A entrada `gupy` filtra cookies de `gupy.io`, grava em `GUPY_AUTH_PATH` e valida abrindo `portal.gupy.io`. A gravação acontece antes da validação; uma validação negativa só gera aviso.
+  do Playwright), validando o login. `SITES = {"linkedin", "gupy"}` (`--site`, padrão `linkedin`). A entrada `gupy` filtra cookies de `gupy.io`, grava em `GUPY_AUTH_PATH` (de `gupy/paths.py`) e confere o cookie `candidate_secure_token` (domínio `gupy.io`, não expirado), sem confirmar o login. Com `--check-url <vaga da Gupy>` abre `/candidates/jobs/<id>/apply` com a sessão e só aceita se terminar em `/candidates/applications/` (aguarda o SSO); isso cria um rascunho na vaga. O `CookieSite` tem `check_state` (offline) e `validate(playwright, caminho, check_url)` que devolve `True`/`False`, ou `None` quando não checou. A gravação acontece antes da validação; uma validação negativa só gera aviso.
 - **`hot_reload.py`** — `CodeWatcher` (mtime+tamanho dos `.py` de `bot/`, `config.yaml` e `.env`).
   Alteração estável (`HOT_RELOAD_DEBOUNCE_SECONDS`) que passa em `_validar` (YAML + import de `main.py`
   em processo separado) → `os.execve`. Validação falhou → avisa e segue com o código antigo.

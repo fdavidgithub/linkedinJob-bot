@@ -32,7 +32,7 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 | `data/linkedin_export/` (ou `.zip`) | entrada do usuário | CSV do export do LinkedIn | `Profile.csv`, `Positions.csv` e demais; só leitura |
 | `data/linkedin/resumes/<id>/*.docx` | `bot/resume.py` | `.docx` | Currículo gerado por vaga. Metadados (`tailored`, `warnings`, `language`) ficam em `core_properties.comments` como JSON |
 | `data/linkedin_auth_state.json` | `bot/import_cookies.py` | `storage_state` do Playwright | Cookies de sessão do LinkedIn. **Sensível**: nunca commitar nem logar |
-| `data/gupy_auth_state.json` | `bot/import_cookies.py --site gupy` (caminho em `GUPY_AUTH_PATH`, `bot/sources/gupy/client.py`) | `storage_state` do Playwright | Cookies de sessão da Gupy. **Sensível**: nunca commitar nem logar |
+| `data/gupy_auth_state.json` | `bot/import_cookies.py --site gupy` (caminho em `GUPY_AUTH_PATH`, `bot/sources/gupy/paths.py`) | `storage_state` do Playwright | Cookies de sessão da Gupy. **Sensível**: nunca commitar nem logar |
 | `logs/bot.log` | `bot/logger_setup.py` | texto rotativo | Log de execução (fora de `data/`). Tokens do Telegram são redigidos |
 
 ---

@@ -143,7 +143,12 @@ adiciona o atributo na própria fixture carregada.
 ### RF1 — Importação da sessão da Gupy
 
 - `bot/import_cookies.py`: nova entrada `"gupy"` em `SITES` (`domain_suffix="gupy.io"`,
-  `auth_state_path=data/gupy_auth_state.json`, validador próprio com a URL da descoberta).
+  `auth_state_path=data/gupy_auth_state.json`, validador próprio).
+  Revisão: o portal carrega igual logado ou deslogado, então não valida nada. A conferência
+  offline exige o cookie `candidate_secure_token` em `gupy.io`, não expirado. A validação real é
+  opcional, com `--check-url <vaga da Gupy>`: abre o `/apply` e só aceita se terminar em
+  `/candidates/applications/` (aguarda o SSO). Isso cria um rascunho na vaga. Sem `--check-url`,
+  o importador não diz "login confirmado".
 - `data/gupy_auth_state.json` entra no `.gitignore` e no fixture `isolated`.
 
 ### RF2 — Leitura da página da vaga (`bot/sources/gupy/client.py`)

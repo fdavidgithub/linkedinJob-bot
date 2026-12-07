@@ -11,10 +11,10 @@ import requests
 from bs4 import BeautifulSoup
 
 from bot.logger_setup import get_logger
+from bot.sources.gupy.paths import GUPY_AUTH_PATH  # noqa: F401 (re-exported)
 from bot.sources.jobboard.jobspy_client import ConfigError, SearchResult, normalize_url
 
 log = get_logger(__name__)
-GUPY_AUTH_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "data", "gupy_auth_state.json")
 
 
 def fetch_job_details(url, http_get=requests.get):

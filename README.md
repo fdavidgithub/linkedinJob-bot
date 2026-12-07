@@ -427,9 +427,22 @@ usuário e senha.
    python bot/import_cookies.py --site gupy caminho/para/cookies_gupy.json
    ```
 
-3. O comando grava `data/gupy_auth_state.json` e valida a sessão abrindo o portal da Gupy. Se a
-   validação não confirmar o login, o arquivo é gravado mesmo assim e o log mostra um aviso.
+3. O comando grava `data/gupy_auth_state.json` e confere os cookies: precisa existir o
+   `candidate_secure_token` em `gupy.io` e não pode estar expirado. Essa conferência é só dos
+   cookies e **não confirma o login** no site. Se faltar o cookie, o arquivo é gravado mesmo
+   assim e o log mostra um aviso.
 4. Apague o arquivo exportado depois: ele contém a sua sessão.
+
+Para confirmar o login de verdade, passe a URL de uma vaga da Gupy:
+
+```bash
+python bot/import_cookies.py --site gupy --check-url https://empresa.gupy.io/job/<token> cookies_gupy.json
+```
+
+O comando abre a candidatura dessa vaga (`/candidates/jobs/<id>/apply`) com a sessão e só aceita se
+a Gupy levar para `/candidates/applications/` (o login passa por uns segundos de SSO). **Atenção:
+abrir a candidatura cria um rascunho na vaga.** Use uma vaga em que você já se candidatou, para não
+criar um rascunho novo.
 
 Também dá para colar o export do Cookie-Editor direto em `data/gupy_auth_state.json` e rodar
 `python bot/import_cookies.py --site gupy` sem argumento. Quando a sessão expirar, o bot avisa no
