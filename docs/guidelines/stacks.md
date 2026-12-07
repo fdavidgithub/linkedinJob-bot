@@ -40,6 +40,7 @@ Um processo Python de longa duração, sem banco de dados, implantado em Docker 
 | Telegram Bot API | Pedidos de aprovação, respostas, teclados e documentos | HTTP direto (`bot/telegram_api.py`), só `getUpdates` com `timeout=0` |
 | Google Gemini | Avaliação da vaga, personalização do currículo e perguntas de formulário | `google-genai` (padrão: `gemini-3.6-flash`) |
 | Anthropic | Mesma função do Gemini, provedor alternativo | `anthropic` (padrão: `claude-sonnet-5`) |
+| OpenRouter | Mesma função do Gemini, provedor alternativo (modelos de vários fornecedores) | `requests` direto em `chat/completions` (padrão: `openrouter/auto`) |
 | Servidor SMTP | Envio de candidatura e e-mail manual, com anexo | `smtplib` da stdlib (`bot/email_sender.py`) |
 | Sites de formulário externo | Preenchimento automático de candidatura | Playwright (Chromium), contexto novo sem cookies |
 | Gupy (candidatura) | Preenchimento e envio da candidatura com a sessão importada (cookies exportados, sem login automático) | Playwright (Chromium), `storage_state` de `data/gupy_auth_state.json` (`bot/sources/gupy/apply.py`) |

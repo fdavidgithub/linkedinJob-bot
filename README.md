@@ -233,11 +233,13 @@ terminar (nunca em `data/`); se o bot reiniciar nesse meio tempo, a pergunta é 
 
 - Python 3.10+ (o container usa a imagem `mcr.microsoft.com/playwright/python:v1.47.0-jammy`).
 - Um bot do Telegram (`TELEGRAM_BOT_TOKEN`) e o seu chat (`TELEGRAM_CHAT_ID`).
-- Uma chave de IA: `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, conforme a seção `ai` do config.
+- Uma chave de IA em `PROVIDER_API_KEY`, para o provedor escolhido em `ai.provider` (`gemini`,
+  `anthropic` ou `openrouter`). Quem ainda tem `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY` no `.env` segue
+  funcionando, com aviso de obsoleta, mas deve renomear para `PROVIDER_API_KEY`.
 - Para o envio por e-mail: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` (e opcionalmente `SMTP_PORT`,
   `EMAIL_FROM`, `EMAIL_FROM_NAME`).
 
-> Chave de IA vazada: se o Google marcar a `GEMINI_API_KEY` como "reported as leaked" (já
+> Chave de IA vazada: se o Google marcar a chave do Gemini (`PROVIDER_API_KEY`) como "reported as leaked" (já
 > aconteceu), revogue e crie outra em https://aistudio.google.com/apikey — a antiga não volta a
 > funcionar.
 
@@ -263,8 +265,11 @@ playwright install chromium
 
 O `config.yaml` (fora do git) tem estas seções:
 
-- **`ai`**: `provider` (`gemini` ou `anthropic`) e `model`. Sem a seção, usa `proposal.ia_provider`
-  / `proposal.ia_model` (compatibilidade).
+- **`ai`**: `provider` (`gemini`, `anthropic` ou `openrouter`; padrão `gemini`) e `model`. Todos os
+  provedores usam a mesma chave, `PROVIDER_API_KEY`. Sem `model`, cada provedor usa o seu padrão:
+  `gemini-3.6-flash`, `claude-sonnet-5` ou `openrouter/auto`. No `openrouter`, `model` é o id do modelo
+  no OpenRouter (ex.: `anthropic/claude-sonnet-5`, `google/gemini-3.6-flash`). Sem a seção `ai`, usa
+  `proposal.ia_provider` / `proposal.ia_model` (compatibilidade); sem eles também, usa `gemini`.
 - **`profile`**: `linkedin_export` (pasta ou `.zip`), `linkedin_url` e `contact`.
 - **`global_filters`**: `exclude_companies`, lista de empresas (ex.: recrutadoras e outsourcing)
   descartadas em todas as fontes de vagas, somada ao `filters.exclude_companies` de cada uma. O
@@ -332,8 +337,8 @@ e os bloqueios seguidos; `*_apply.json` guarda a fila das candidaturas automáti
 | Variável | Uso |
 | -------- | --- |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Bot e chat do Telegram. |
-| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | Chave do provedor de IA escolhido em `ai`. |
-| `AI_REQUEST_TIMEOUT_SECONDS` | Tempo máximo, em segundos, de cada chamada à IA (Gemini e Anthropic); inteiro maior que 0, default 60. Valor inválido usa o default e registra um aviso. No Gemini, estouro de tempo conta como erro transitório e entra no retry. |
+| `PROVIDER_API_KEY` | Chave do provedor de IA escolhido em `ai.provider` (Gemini, Anthropic ou OpenRouter). Se faltar, o código aceita `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY` (só do provedor escolhido), com aviso de que estão obsoletas; o OpenRouter só lê `PROVIDER_API_KEY`. Sem chave nenhuma, a IA não roda e o aviso `PROVIDER_API_KEY não configurada` é registrado. |
+| `AI_REQUEST_TIMEOUT_SECONDS` | Tempo máximo, em segundos, de cada chamada à IA (Gemini, Anthropic e OpenRouter); inteiro maior que 0, default 60. Valor inválido usa o default e registra um aviso. No Gemini e no OpenRouter, estouro de tempo conta como erro transitório e entra no retry. |
 | `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD` | Envio de e-mail. |
 | `EMAIL_FROM`, `EMAIL_FROM_NAME` | Remetente do e-mail. `EMAIL_FROM_NAME` também preenche `{nome}` no texto do e-mail manual. |
 | `SALARY_EXPECTATION_CLT`, `SALARY_EXPECTATION_PJ` | Pretensão salarial mensal bruta (seção acima). |

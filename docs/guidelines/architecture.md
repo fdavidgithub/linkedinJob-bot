@@ -123,7 +123,7 @@ Regra de dependência: o núcleo não importa fontes específicas, e fontes não
 - **Uma instância só:** o bot não deve rodar no PC e no servidor ao mesmo tempo (mesmo bot do Telegram).
 - **Serviços externos:** LinkedIn, Indeed e Glassdoor (dados públicos, via JobSpy), Gupy (página pública de
   busca e da vaga, via `requests`; candidatura no Chromium, com a sessão importada), Telegram Bot API (só `getUpdates`
-  com `timeout=0`, sem long-poll), Gemini ou Anthropic (IA), servidor SMTP (e-mail).
+  com `timeout=0`, sem long-poll), Gemini, Anthropic ou OpenRouter (IA), servidor SMTP (e-mail).
 - **Persistência:** arquivos JSON em `data/` com escrita atômica (ver `database.md`).
 
 ---
@@ -284,8 +284,10 @@ Cada módulo tem uma responsabilidade única.
   60 s), `notify_bot_status(event, detail, simulated)` (só transições: `started`, `stopped`,
   `stopped_error`, `cycle_error`, `cycle_recovered`, `source_disabled`, `source_started`, `reloaded`),
   `send_approval_message`, `finalize_approval_message`.
-- **`ai_writer.py`** — Anthropic ou Gemini (`resolve_provider(config)`: `ai.provider`/`ai.model`, com
-  fallback para `proposal.ia_*`). `evaluate_job` (JSON validado: `score` 0–100, `summary`, `strengths`,
+- **`ai_writer.py`** — Anthropic, Gemini ou OpenRouter (`resolve_provider(config)`: `ai.provider`/`ai.model`,
+  padrão `gemini`, com fallback para `proposal.ia_*`; a chave vem sempre de `PROVIDER_API_KEY`, com
+  fallback para `GEMINI_API_KEY`/`ANTHROPIC_API_KEY` obsoletas; o OpenRouter usa `requests` direto em
+  `chat/completions`). `evaluate_job` (JSON validado: `score` 0–100, `summary`, `strengths`,
   `gaps`; desvio → `None`, "avaliação indisponível") e `tailor_resume` (JSON com `language`, `headline`,
   `summary`, `skills`, `positions[{index, bullets}]`). `write_cover_letter` (texto de apresentação da Gupy: JSON com `language` e `text`, até 1500 caracteres) e `answer_questions` (respostas da Gupy: só com fatos do perfil; opção fora da lista vira `None`, comparando também com `html.unescape`; salário nunca é respondido pela IA; as perguntas vão em um bloco `<company_questions>` próprio, depois da descrição truncada). Pretensão salarial entra só no prompt de
   `evaluate_job`.
