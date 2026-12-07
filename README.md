@@ -34,7 +34,9 @@ nem envia nada.
 Também existe a fonte **E-mail manual**: você escreve no chat do bot
 `Nome, Assunto, email@empresa.com` (ex: `Roberta, Vaga Front End Sr., roberta@empresa.com.br`)
 e o bot manda uma prévia com "✅ Enviar" / "❌ Cancelar". Nada sai sem o clique. Ela não pesquisa
-vagas.
+vagas. Só o chat configurado em `TELEGRAM_CHAT_ID` pode pedir esse e-mail; antes de enviar dá para
+trocar o destinatário e o assunto pelos botões da prévia, e um envio que falhou volta com
+"🔄 Tentar de novo".
 
 ## Fontes de vagas
 
@@ -111,14 +113,16 @@ Arquivos lidos do export:
 
 Linhas de "Notes:" antes do cabeçalho e BOM são tolerados. Os campos `profile.linkedin_url` e
 `profile.contact` (e-mail, telefone, cidade, site) complementam ou sobrescrevem o que veio do
-export — útil pro contato que aparece no currículo.
+export — útil pro contato que aparece no currículo. Texto fora do alfabeto latino no export (ex.:
+cirílico) gera um aviso no log/Telegram com o arquivo, a coluna e as linhas.
 
 ### Currículo por vaga
 
 Quando você aprova uma vaga, o bot gera `data/linkedin/resumes/<id>/<Nome> - <Empresa>.docx`
 (a pasta é a mesma para todas as fontes):
 
-- idioma do currículo = idioma da vaga (pt ou en), com títulos de seção traduzidos;
+- idioma do currículo = idioma da vaga (pt ou en), com títulos de seção traduzidos; na dúvida, pt;
+- datas das experiências no idioma do currículo (`jan 2022 – atual` / `Jan 2022 – Present`);
 - habilidade fora do perfil é descartada; cargo com índice inexistente é descartado;
 - número (anos, percentuais, quantidades) que não existe no perfil é descartado;
 - se a IA falhar, o currículo sai **sem personalização** e a mensagem avisa isso.
@@ -182,6 +186,10 @@ terminar (nunca em `data/`); se o bot reiniciar nesse meio tempo, a pergunta é 
 - Uma chave de IA: `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, conforme a seção `ai` do config.
 - Para o envio por e-mail: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` (e opcionalmente `SMTP_PORT`,
   `EMAIL_FROM`, `EMAIL_FROM_NAME`).
+
+> Chave de IA vazada: se o Google marcar a `GEMINI_API_KEY` como "reported as leaked" (já
+> aconteceu), revogue e crie outra em https://aistudio.google.com/apikey — a antiga não volta a
+> funcionar.
 
 ## Instalação
 
@@ -308,7 +316,10 @@ python bot/main.py   # a partir da raiz do repositório
 ```
 
 Rode primeiro com `HEADLESS=false` no `.env` se for testar o formulário automático, pra ver o
-navegador.
+navegador. Ctrl+C ou `SIGTERM` (ex.: `docker stop`) param o bot de forma limpa, com aviso no Telegram.
+
+**Não rode o bot no PC e no servidor ao mesmo tempo**: os dois usariam o mesmo bot do Telegram e
+disputariam os cliques.
 
 ### Docker
 
@@ -319,7 +330,38 @@ docker compose logs -f
 
 O container se chama `job-monitor-bot`. `config.yaml`, `data/` e `logs/` ficam montados do host,
 e `./bot` também (somente leitura), então mudanças de código entram pelo hot reload. Dependência
-nova em `requirements.txt` exige `--build`.
+nova em `requirements.txt` exige `--build`. O container antes se chamava `99freelas-bot`; o nome muda
+no próximo `docker compose up -d`.
+
+### Deploy em produção
+
+O bot roda numa VPS Always Free da Oracle. Push ou merge na `master` dispara
+`.github/workflows/deploy.yml`, que roda os testes e, se passarem, envia o código para o repositório do
+servidor. O hook `deploy/post-receive` refaz a imagem só quando mudam `Dockerfile`, `docker-compose.yml`,
+`.dockerignore` ou `requirements.txt`; no resto, o hot reload aplica a mudança. `.env`, `config.yaml` e
+`data/` do servidor ficam fora do git e nunca são tocados pelo deploy. Configuração inicial em
+[`deploy/README.md`](deploy/README.md).
+
+### Avisos no Telegram e recuperação
+
+- **Estado do bot:** o bot avisa só nas mudanças: iniciou, parou (limpo ou por erro), recarregado,
+  erro de ciclo de uma fonte e a recuperação, fonte desligada (não iniciou) e fonte religada. Uma fonte
+  que não inicia é tentada de novo a cada varredura, sem derrubar as outras. Não há heartbeat: quando
+  está tudo normal, o bot fica em silêncio.
+- **Erros:** todo WARNING ou ERROR do log vira mensagem, sem repetir o mesmo aviso dentro de 60 s. O
+  log completo fica em `logs/bot.log` (rotativo, com os tokens do Telegram removidos).
+- **Limite:** não há aviso quando o processo é morto à força (`SIGKILL`, falta de memória) ou o
+  servidor cai de repente.
+- **Queda no meio de uma decisão:** a aprovação é gravada no momento do clique, então o que foi
+  aprovado antes de uma queda é retomado quando o bot volta. Uma candidatura já enviada não é enviada
+  de novo. Uma falha de envio volta com "🔄 Tentar de novo", sem pedir a aprovação de novo; falhas sem
+  ação são descartadas depois de 7 dias.
+- **IA fora do ar:** a vaga segue para o Telegram como "avaliação indisponível". Se o Telegram falhar
+  depois da avaliação, a vaga é reenviada na próxima varredura sem chamar a IA de novo.
+- **Hot reload:** se o código ou o `config.yaml` novos não passarem na validação, o bot avisa e continua
+  com a versão anterior.
+- **Fontes removidas** (99Freelas, Workana, GitHub, APinfo): os dados antigos em `data/` nunca são
+  apagados, e uma aprovação pendente dessas fontes só responde "fonte removida".
 
 ### Sessão do LinkedIn (`import_cookies.py`)
 
@@ -340,7 +382,10 @@ python -m pytest
 
 Os testes não tocam a rede, o Playwright real nem o `data/` real. `tests/conftest.py` isola o
 `data/` num diretório temporário e troca o Telegram por um fake. Os textos das mensagens
-ficam em `tests/snapshots/`: se um snapshot mudar, é mudança visível no Telegram.
+ficam em `tests/snapshots/`: se um snapshot mudar, é mudança visível no Telegram. Regrave só quando a
+mudança for intencional (`UPDATE_SNAPSHOTS=1 python -m pytest`), nunca para "consertar" um refactor.
+Rode os testes antes de reiniciar o bot. Regras de desenvolvimento (arquitetura, padrões, testes,
+persistência e como adicionar uma fonte) estão em [`docs/guidelines/`](docs/guidelines/).
 
 ## Limitações
 

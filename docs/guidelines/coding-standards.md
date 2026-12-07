@@ -5,7 +5,7 @@
 Código novo (nomes, comentários, logs e mensagens de erro) deve ser escrito em **inglês**, conforme
 `AGENTS.md`. Duas exceções existem por decisão do projeto:
 
-- **Textos para o usuário no Telegram são em pt-BR**, assim como a documentação (README, CLAUDE.md, guidelines).
+- **Textos para o usuário no Telegram são em pt-BR**, assim como a documentação (README, `docs/guidelines/`).
 - **Código existente em pt-BR não é traduzido** só por ser tocado. A tradução é feita quando o trecho for
   reescrito por completo, não como mudança isolada.
 
@@ -91,7 +91,11 @@ Não há API HTTP, então as regras de código de status não se aplicam. O equi
 - Não enviar nada (candidatura, e-mail, proposta) sem passar pela aprovação do Telegram.
 - Não contornar CAPTCHA, login, MFA ou qualquer bloqueio do site (nem resolvedor, nem stealth).
 - Não gravar segredos (tokens, chaves, cookies, pretensão salarial) em `data/` nem em log.
-- Não usar `print` para logs; use `logger_setup.get_logger(__name__)`.
-- Não usar `page.click()` para testar presença de elemento.
-- Não renomear `telegram_api.py` para `telegram.py`, nem `site_selectors.py`/`selectors.py` para outros nomes
-  que colidam com a stdlib ou com pacotes de terceiros.
+- Não usar `print` para logs; use `logger_setup.get_logger(__name__)`. Nunca `logging.getLogger` direto,
+  senão INFO e o arquivo somem (`tests/test_logging_setup.py` cobre).
+- Não usar `page.click()` para testar presença de elemento (pode ter efeito colateral); use `query_selector`.
+- Seletores do formulário externo ficam só em `bot/sources/linkedin/apply_form.py`. Não recriar
+  `site_selectors.py` nem criar `selectors.py` (colide com o módulo `selectors` da stdlib quando roda
+  `python bot/algo.py`).
+- Texto vindo de fora (vaga, site, usuário) que vai pro Telegram sempre passa por `telegram_api.esc`.
+- Não renomear `telegram_api.py` para `telegram.py` (colide com pacote de terceiros quando roda `python bot/x.py`).

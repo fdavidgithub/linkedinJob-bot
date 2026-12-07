@@ -14,7 +14,7 @@ Nunca escreva código de produção sem um teste que o justifique.
 
 ## Framework
 
-- **pytest 8.3.3** (`requirements-dev.txt`). Não há pytest plugin de cobertura nem linter no projeto.
+- **pytest 8.3.3** (`requirements-dev.txt`). Não há pytest plugin de cobertura, linter nem build no projeto.
 - Mocks: `monkeypatch` do próprio pytest. Não há biblioteca de mock externa.
 
 ---

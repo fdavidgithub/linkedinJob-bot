@@ -60,7 +60,11 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 
 - Os arquivos ficam em `data/` na raiz do projeto. No Docker, `data/` é um volume montado do host.
 - `data/` e `logs/` não vão pro git. O `.gitignore` lista os arquivos conhecidos. Qualquer arquivo novo
-  em `data/` precisa entrar nele (ver `CLAUDE.md`, "Como adicionar uma nova fonte").
+  em `data/` precisa entrar nele (ver `architecture.md`, "Como Adicionar uma Nova Fonte").
+- **Dados históricos nunca são apagados.** Nenhum arquivo de `data/` é removido ou reescrito por causa de
+  fontes removidas; entradas antigas de `pending_approvals.json` só respondem "fonte removida".
+- **Pretensão salarial nunca em `data/`.** A resposta digitada no Telegram fica só em memória
+  (`JobBoardSource._salary_answers`); a pergunta persistida só recebe `answered`.
 - Não há backup automático. Se o arquivo de registro se perder, as vagas já vistas podem ser avaliadas
   de novo, e candidaturas já feitas não são detectadas.
 - Os testes isolam `data/` num diretório temporário (`tests/conftest.py`, fixture `isolated`). Nenhum

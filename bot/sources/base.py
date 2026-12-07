@@ -3,7 +3,7 @@ Contrato de uma fonte de vagas (hoje LinkedIn e e-mail manual). O núcleo do bot
 main.py, portão de aprovação (approvals.py) e roteamento do Telegram
 (telegram_dispatcher.py) — só conversa com fontes por esta interface e nunca pergunta
 "qual fonte é essa?". Adicionar uma fonte nova = subclasse de JobSource + registrar em
-bot/sources/registry.py (ver CLAUDE.md, "Como adicionar uma nova fonte de vagas").
+bot/sources/registry.py (ver docs/guidelines/architecture.md, "Como Adicionar uma Nova Fonte").
 
 O ciclo de vida de um item é sempre o mesmo, e as partes comuns vivem aqui como template
 method: a fonte acha itens (run_cycle) → monta a "proposta" e pede aprovação
