@@ -22,6 +22,7 @@ LOGGED_IN = '/candidates/applications/'
 SESSION_URLS = ('/candidates/signin', '/candidates/auth', '/login')
 POLL_MS = 500
 POLL_ATTEMPTS = 30  # ~15 s: the SSO and each step transition take a few seconds
+STEP_ATTEMPTS = 10  # ~5 s: after a screen change, wait for a known step before giving up
 # Visible headings and buttons identify the current screen (the URL does not change between steps).
 SCREEN = "() => [...document.querySelectorAll('h1,h2,h3,button')].filter(e => e.getClientRects().length > 0).map(e => e.innerText.trim()).join('|')"
 
@@ -106,12 +107,49 @@ def _blocker(page):
     return None
 
 
+def _screen(page):
+    """The visible screen text, or None while the page is navigating (the context may be destroyed)."""
+    try:
+        return page.evaluate(SCREEN)
+    except Exception:
+        return None
+
+
+def _step(page):
+    """Name of the current step, or None when the screen is not a known one."""
+    if _visible(page, CONTINUE):
+        return 'welcome'
+    if page.locator('h1').count() and page.get_by_role('heading', name='Dados adicionais', exact=True).count():
+        return 'additional_data'
+    if _visible(page, ANSWER_NOW):
+        return 'answer_now'
+    if page.locator(QUESTION_SELECTOR).count() and not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count():
+        return 'questions'
+    if _visible(page, PERSONALIZE):
+        return 'personalize'
+    if page.locator(PRESENTATION).count():
+        return 'presentation'
+    return None
+
+
+def _known_step(page):
+    try:
+        return _step(page) is not None or _blocker(page) is not None
+    except Exception:
+        return False  # the page is still navigating
+
+
 def _advance(page, button):
-    """Click and wait for the screen to change; False when Gupy stayed on the same step."""
-    before = page.evaluate(SCREEN)
+    """Click and wait for the screen to change and settle on a known step; False when Gupy stayed on the same step."""
+    before = _screen(page)
     button.click(timeout=5000)
     for _ in range(POLL_ATTEMPTS):
-        if page.evaluate(SCREEN) != before:
+        current = _screen(page)
+        if current is not None and current != before:
+            for _ in range(STEP_ATTEMPTS):
+                if _known_step(page):
+                    break
+                page.wait_for_timeout(POLL_MS)
             return True
         page.wait_for_timeout(POLL_MS)
     return False

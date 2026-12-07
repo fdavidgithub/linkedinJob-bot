@@ -239,10 +239,10 @@ def test_stuck_welcome_screen_is_blocked():
 
 def test_ai_is_called_at_most_once_per_run():
     page = Page(['questions', 'questions', 'personalization', 'finished'])
-    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Area?', 'type': 'text', 'required': False, 'options': []}]
+    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Area?', 'type': 'text', 'required': True, 'options': []}]
     calls = []
-    result, _ = run(page, ai=lambda questions: calls.append(questions) or {})
-    assert len(calls) <= 1
+    result, _ = run(page, ai=lambda questions: calls.append(questions) or {'q1': 'Dados'})
+    assert len(calls) == 1
 
 
 def test_missing_success_heading_is_unconfirmed():
@@ -288,3 +288,42 @@ def test_sensitive_question_reuses_saved_answer():
     result, _ = run(page, dry_run=True, answers={'qual a sua religiao': 'Prefiro não informar'}, ai=lambda questions: calls.append(questions) or {})
     assert result.status == 'submitted_unconfirmed' and not result.questions
     assert calls == [] and [entry['value'] for entry in result.filled] == ['Prefiro não informar']
+
+
+class TransitionPage(Page):
+    """After the click the page shows a screen with no known step, then the next one."""
+    def __init__(self, stages, settle_after, raise_once=False):
+        super().__init__(stages)
+        self.settle_after, self.raise_once, self.ticks = settle_after, raise_once, 0
+
+    def evaluate(self, script):
+        if script == apply.SCREEN and self.raise_once and self.stages[self.index] == 'loading':
+            self.raise_once = False
+            raise RuntimeError('Execution context was destroyed')
+        return super().evaluate(script)
+
+    def wait_for_timeout(self, *args):
+        super().wait_for_timeout(*args)
+        if self.stages[self.index] == 'loading':
+            self.ticks += 1
+            if self.ticks >= self.settle_after:
+                self.index += 1
+
+
+def test_unknown_intermediate_screen_waits_for_the_next_step():
+    page = TransitionPage(['welcome', 'loading', 'personalize_modal', 'personalization', 'finished'], settle_after=3)
+    result, _ = run(page)
+    assert result.status == 'applied'
+
+
+def test_screen_that_stays_unknown_is_blocked_as_unknown_step():
+    page = TransitionPage(['welcome', 'loading', 'personalize_modal'], settle_after=10**6)
+    result, _ = run(page)
+    assert result.status == 'blocked' and result.detail == apply.UNKNOWN_STEP
+    assert page.waits <= apply.STEP_ATTEMPTS + 2
+
+
+def test_evaluate_error_during_navigation_is_retried():
+    page = TransitionPage(['welcome', 'loading', 'personalize_modal', 'personalization', 'finished'], settle_after=1, raise_once=True)
+    result, _ = run(page)
+    assert result.status == 'applied'
