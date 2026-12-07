@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from playwright.sync_api import sync_playwright
 
 from bot.logger_setup import get_logger
+from bot.sources.gupy.client import GUPY_AUTH_PATH
 
 log = get_logger("import_cookies")
 
@@ -32,7 +33,19 @@ def _validate_linkedin(playwright, auth_state_path: str) -> bool:
         browser.close()
 
 
-SITES = {"linkedin": CookieSite("linkedin.com", os.path.join(BASE_DIR, "data", "linkedin_auth_state.json"), _validate_linkedin)}
+def _validate_gupy(playwright, auth_state_path: str) -> bool:
+    # The portal is used because the importer does not require a job URL.
+    browser = playwright.chromium.launch(headless=True)
+    try:
+        page = browser.new_context(storage_state=auth_state_path).new_page()
+        page.goto("https://portal.gupy.io/", wait_until="networkidle")
+        return not any(part in page.url for part in ("/login", "/candidates/auth"))
+    finally:
+        browser.close()
+
+
+SITES = {"linkedin": CookieSite("linkedin.com", os.path.join(BASE_DIR, "data", "linkedin_auth_state.json"), _validate_linkedin),
+         "gupy": CookieSite("gupy.io", GUPY_AUTH_PATH, _validate_gupy)}
 
 _SAME_SITE_MAP = {
     "lax": "Lax",

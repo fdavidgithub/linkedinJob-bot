@@ -1,9 +1,10 @@
 """Public Gupy search page adapter."""
 import json
+import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import requests
@@ -13,6 +14,25 @@ from bot.logger_setup import get_logger
 from bot.sources.jobboard.jobspy_client import ConfigError, SearchResult, normalize_url
 
 log = get_logger(__name__)
+GUPY_AUTH_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "data", "gupy_auth_state.json")
+
+
+def fetch_job_details(url, http_get=requests.get):
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".gupy.io"):
+            return None
+        response = http_get(url, timeout=30)
+        if response.status_code != 200:
+            return None
+        soup = BeautifulSoup(response.text, "html.parser")
+        raw = json.loads(soup.find("script", id="__NEXT_DATA__").string)["props"]["pageProps"]["job"]
+        job_id = int(raw["id"])
+        deadline = raw.get("registerEndDate")
+        is_open = raw.get("status") == "published" and (not deadline or date.fromisoformat(deadline[:10]) >= date.today())
+        return {"job_id": job_id, "apply_url": f"{parsed.scheme}://{parsed.netloc}/candidates/jobs/{job_id}/apply?jobBoardSource=gupy_portal", "open": is_open, "steps": sorted(raw.get("jobSteps") or [], key=lambda step: step.get("order", 0))}
+    except (AttributeError, KeyError, TypeError, ValueError, OSError, requests.RequestException):
+        return None
 
 
 @dataclass(frozen=True)
