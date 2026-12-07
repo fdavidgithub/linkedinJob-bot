@@ -4,6 +4,8 @@
 Description=LinkedIn Job Monitor Bot
 Wants=network-online.target
 After=network-online.target time-sync.target
+# Sem limite de reinícios: com Restart=always o bot nunca fica parado por excesso de quedas.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -18,7 +20,6 @@ TimeoutStopSec=60
 # Volta sozinho depois de queda; `systemctl stop` para de verdade.
 Restart=always
 RestartSec=30
-StartLimitIntervalSec=0
 
 [Install]
 WantedBy=multi-user.target
