@@ -4,8 +4,8 @@ from bot.sources.gupy import apply
 
 
 class Locator:
-    def __init__(self, page, selector, role=None):
-        self.page, self.selector, self.role = page, selector, role
+    def __init__(self, page, selector, role=None, exact=True):
+        self.page, self.selector, self.role, self.exact = page, selector, role, exact
 
     @property
     def first(self):
@@ -14,7 +14,8 @@ class Locator:
     def count(self):
         if self.role:
             tag = 'h1' if self.role == 'heading' else 'button'
-            return len([b for b in self.page.soup.select(tag) if b.get_text(strip=True) == self.selector])
+            texts = [b.get_text(strip=True) for b in self.page.soup.select(tag)]
+            return len([t for t in texts if (t == self.selector if self.exact else self.selector.lower() in t.lower())])
         return len(self.page.soup.select(self.selector.replace(':visible', '')))
 
     def is_visible(self):
@@ -63,7 +64,7 @@ class Page:
         return Locator(self, selector)
 
     def get_by_role(self, role, name, **kwargs):
-        return Locator(self, name, role)
+        return Locator(self, name, role, kwargs.get('exact', False))
 
     def evaluate(self, script):
         if script == apply.SCREEN:
@@ -363,3 +364,37 @@ def test_blocked_and_error_are_logged(caplog):
     page.url = 'https://company.gupy.io/candidates/signin'
     run(page)
     assert 'session expired' in caplog.text and apply.SESSION_ERROR in caplog.text
+
+
+def test_empty_company_questions_block_without_saving():
+    page = Page(['questions_empty'])
+    result, submitted = run(page)
+    assert result.status == 'blocked' and result.detail == apply.QUESTIONS_NOT_LOADED == 'Perguntas da empresa não carregaram na Gupy'
+    assert not page.clicks and not submitted
+    assert page.waits >= apply.QUESTIONS_ATTEMPTS - 1
+
+
+def test_empty_company_questions_log_the_reason(caplog):
+    import logging
+    with caplog.at_level(logging.INFO):
+        run(Page(['questions_empty']))
+    assert any(apply.QUESTIONS_NOT_LOADED in r.getMessage() and r.levelno == logging.INFO for r in caplog.records)
+
+
+def test_company_questions_that_load_late_are_used():
+    class Late(Page):
+        def wait_for_timeout(self, *args):
+            super().wait_for_timeout(*args)
+            self.index = 1
+    page = Late(['questions_empty', 'questions'])
+    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Why?', 'type': 'text', 'required': True, 'options': []}]
+    result, _ = run(page)
+    assert result.status == 'needs_answers' and not page.clicks
+
+
+def test_all_disabled_company_questions_are_saved_and_the_flow_continues():
+    page = Page(['questions', 'personalize_modal', 'personalization', 'finished'])
+    page.questions = []  # fields exist in the page but are all disabled (already answered)
+    result, _ = run(page)
+    assert result.status == 'applied'
+    assert page.clicks[0] == 'Salvar e continuar'

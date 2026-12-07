@@ -21,10 +21,13 @@ SESSION_ERROR = 'Sessão da Gupy expirada ou login exigido'
 CAPTCHA_ERROR = 'CAPTCHA na Gupy'
 NOT_ADVANCING = 'A Gupy não avançou de passo'
 UNKNOWN_STEP = 'Passo desconhecido na Gupy'
+QUESTIONS_TITLE = 'Perguntas criadas pela empresa'
+QUESTIONS_NOT_LOADED = 'Perguntas da empresa não carregaram na Gupy'
 LOGGED_IN = '/candidates/applications/'
 SESSION_URLS = ('/candidates/signin', '/candidates/auth', '/login')
 POLL_MS = 500
 POLL_ATTEMPTS = 30  # ~15 s: the SSO and each step transition take a few seconds
+QUESTIONS_ATTEMPTS = 20  # ~10 s: the company questions may load after the screen title
 STEP_ATTEMPTS = 10  # ~5 s: after a screen change, wait for a known step before giving up
 # Visible headings and buttons identify the current screen (the URL does not change between steps).
 SCREEN = "() => [...document.querySelectorAll('h1,h2,h3,button')].filter(e => e.getClientRects().length > 0).map(e => e.innerText.trim()).join('|')"
@@ -51,6 +54,23 @@ EXTRACT_QUESTIONS = r'''() => {
 def _visible(page, name):
     button = page.get_by_role('button', name=name, exact=True)
     return button.first if button.count() and button.first.is_visible() else None
+
+
+def _questions_screen(page):
+    """The company questions form, or its title and save button while the fields have not loaded yet."""
+    if page.locator(QUESTION_SELECTOR).count():
+        return not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count()
+    return bool(page.get_by_role('heading', name=QUESTIONS_TITLE).count() and _visible(page, SAVE))
+
+
+def _wait_for_question_fields(page):
+    """Fields (enabled or disabled) present in the page; waits up to ~10 s for them to load."""
+    for attempt in range(QUESTIONS_ATTEMPTS):
+        if page.locator(QUESTION_SELECTOR).count():
+            return True
+        if attempt < QUESTIONS_ATTEMPTS - 1:
+            page.wait_for_timeout(POLL_MS)
+    return False
 
 
 def _fill_questions(page, questions, facts, saved, ai, salaries, job):
@@ -137,7 +157,7 @@ def _step(page):
         return 'additional_data'
     if _visible(page, ANSWER_NOW):
         return 'answer_now'
-    if page.locator(QUESTION_SELECTOR).count() and not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count():
+    if _questions_screen(page):
         return 'questions'
     if _visible(page, PERSONALIZE):
         return 'personalize'
@@ -221,9 +241,14 @@ def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_
             elif _visible(page, ANSWER_NOW):
                 log.info("Gupy step: questions intro")
                 button = _visible(page, ANSWER_NOW)
-            elif page.locator(QUESTION_SELECTOR).count() and not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count():
+            elif _questions_screen(page):
                 log.info("Gupy step: questions")
+                if not _wait_for_question_fields(page):
+                    # Never save an empty form: the answers cannot be edited afterwards.
+                    return _blocked(QUESTIONS_NOT_LOADED)
                 questions = page.evaluate(EXTRACT_QUESTIONS)
+                if not questions:
+                    log.info("Gupy questions: all fields are disabled (already answered); saving and continuing")
                 new_filled, missing = _fill_questions(page, questions, facts, answers, ai_once, salaries, item.get('job') or {})
                 filled.extend(new_filled)
                 if missing:

@@ -55,7 +55,7 @@ tests/
 ├── test_logging_setup.py       # logs compartilhados entre os módulos
 ├── test_main_boot.py
 ├── test_multi_source_integration.py  # quatro fontes juntas: ciclo, dry run, vaga repetida entre fontes, bloqueio identificado
-├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html)
+├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html, inclusive gupy_apply_questions_empty.html)
 ├── test_profile.py
 ├── test_resume.py
 ├── test_salary_expectation.py

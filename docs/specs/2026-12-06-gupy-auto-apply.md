@@ -92,6 +92,15 @@ talentos) da Agriness, **sem clicar em "Finalizar candidatura"**.
    - O `apply_form.JS_EXTRACT` usa o rótulo da 1ª opção ("Sim", "People e Culture") como
      rótulo do grupo de rádio. A Gupy precisa de extração própria do enunciado: o texto do
      bloco da pergunta, que começa com "N. ". O `JS_EXTRACT` também não ignora `disabled`.
+   - **Tela de perguntas vazia (observado no dry run de 2026-12-07, vaga 12890684 da Agriness):**
+     depois de "Responder agora" a tela mostra o título "Perguntas criadas pela empresa Agriness" e
+     só o botão "Salvar e continuar", sem nenhum campo; a API
+     `private-api.gupy.io/question-forms/candidates/applications/<id>/steps/<id>/forms` devolve 404.
+     Comportamento: a tela é reconhecida pelo título + botão; se nenhum campo (habilitado ou
+     desabilitado) aparecer em ~10 s, o resultado é `blocked` com "Perguntas da empresa não
+     carregaram na Gupy" e o bot **não** clica em "Salvar e continuar" (as respostas não podem ser
+     editadas depois). Se existirem campos mas todos `disabled` (já respondidos), salvar e seguir é
+     correto. Fixture: `tests/fixtures/gupy_apply_questions_empty.html`.
    - `questionForm` da página pública vem `null` mesmo quando a vaga tem perguntas. Ele **não**
      serve para prever as perguntas.
 4. Modal **"Apresente-se!" (Opcional)** com **"Personalizar candidatura"** e **"Finalizar

@@ -197,6 +197,11 @@ com o motivo.
 - **Tela que não avança:** se depois de um clique a Gupy não muda de tela em ~15 s, a vaga vai pro manual
   ("A Gupy não avançou de passo") em vez de repetir o passo. A IA das perguntas roda no máximo uma vez
   por execução.
+- **Perguntas da empresa que não carregam:** se a tela "Perguntas criadas pela empresa" aparece sem
+  nenhum campo (nem habilitado nem desabilitado) por ~10 s, a vaga vai pro manual com o motivo "Perguntas
+  da empresa não carregaram na Gupy". O bot nunca clica em "Salvar e continuar" com o formulário vazio,
+  porque as respostas não podem ser editadas depois. Se todos os campos estiverem desabilitados (já
+  respondidos), ele salva e segue.
 - **Vaga encerrada** ou página da vaga indisponível: vai pro manual com o motivo.
 - **Rascunho:** abrir a candidatura na Gupy já cria um rascunho na sua conta, inclusive no dry run.
 - **Duplicidade:** a Gupy não mostra "já inscrito". Se você se candidatou a uma vaga por fora do bot, o
