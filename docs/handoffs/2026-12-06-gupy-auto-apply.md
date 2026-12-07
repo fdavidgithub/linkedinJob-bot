@@ -44,7 +44,16 @@ de apresentação e respostas gerados por IA, e um limite diário por plataforma
 
 ## Para o executor
 
+- Diretório: `/mnt/storage/git/linkedinJob-bot` (diretório principal; o usuário escolheu
+  branch em vez de worktree).
 - Branch: `feat/gupy-auto-apply` (já checada; não crie outra nem troque de branch).
+- PR: #5 (base `develop`, repositório `fdavidgithub/linkedinJob-bot`).
+- Trailer da PR (manter sem alteração; pertence a quem planejou):
+
+  ```text
+  claude-session: 03600108-f7ea-4e87-ab2b-2c07a5f434f1
+  source: fdavidgithub/linkedinJob-bot
+  ```
 - Python: `/home/fdavid/python_environments/linkedinJob-bot/bin/python`.
 - Pré-requisito: a Tarefa 0 (descoberta e fixtures) já está commitada pelo orquestrador.
 - Regras:
