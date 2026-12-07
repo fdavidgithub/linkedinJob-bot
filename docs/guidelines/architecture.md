@@ -6,8 +6,8 @@ Bot em Python que monitora vagas de emprego em quatro sites (LinkedIn, Indeed e 
 sem navegador; Gupy pela página pública de busca), deduplica entre as fontes, filtra e avalia cada vaga
 com IA contra o perfil do usuário (export de dados do LinkedIn) e manda as vagas pro Telegram para
 aprovação humana. Depois da aprovação, gera um currículo `.docx` por vaga e encaminha a candidatura pelo
-canal adequado: manual (Easy Apply, Indeed Apply, Glassdoor, Gupy), formulário externo automático com
-perguntas no Telegram, ou e-mail. Roda 24/7 em Docker numa VPS. Detalhes de uso em
+canal adequado: manual (Easy Apply, Indeed Apply, Glassdoor; Gupy sem sessão importada), formulário externo
+automático com perguntas no Telegram, candidatura automática na Gupy (com sessão importada), ou e-mail. Roda 24/7 em Docker numa VPS. Detalhes de uso em
 `README.md`; regras de desenvolvimento neste arquivo e nos demais de `docs/guidelines/`.
 
 ---
@@ -17,17 +17,17 @@ perguntas no Telegram, ou e-mail. Roda 24/7 em Docker numa VPS. Detalhes de uso 
 ```
 bot/
 ├── main.py                 # Ponto de entrada: loop de varreduras + loop interno (Telegram, aprovações, ticks)
-├── dry_run.py              # Modo simulação: mesmo modelo de fontes, sem candidatura nem envio
+├── dry_run.py              # Modo simulação: mesmo modelo de fontes, sem envio (abre navegador só para simular candidatura)
 ├── telegram_api.py         # Transporte puro da Bot API (sem regra de negócio)
 ├── telegram_dispatcher.py  # Short-poll do Telegram e roteamento de cliques/respostas
 ├── notifier.py             # Notificações comuns (atividade, ciclo de vida, aprovação)
 ├── approvals.py            # Fila de decisões pendentes (data/pending_approvals.json)
 ├── profile.py              # Lê o export do LinkedIn e os valores de pretensão salarial
 ├── resume.py               # Gera o currículo .docx por vaga (fatos só do perfil)
-├── ai_writer.py            # Chamadas à IA: avaliação da vaga e personalização do currículo
+├── ai_writer.py            # Chamadas à IA: avaliação da vaga, personalização do currículo, texto de apresentação e respostas da Gupy
 ├── filter.py               # Filtros locais das vagas (sem IA)
 ├── email_sender.py         # Envio SMTP com anexo
-├── import_cookies.py       # Importa cookies exportados (sessão do LinkedIn, opcional)
+├── import_cookies.py       # Importa cookies exportados (sessões do LinkedIn e da Gupy, opcional)
 ├── hot_reload.py           # Reinício automático quando código, config ou .env mudam
 ├── logger_setup.py         # Logging para console e logs/bot.log (redige tokens)
 └── sources/
@@ -45,9 +45,11 @@ bot/
     │   └── client.py, store.py, answers.py, views.py  # fachadas que reexportam o jobboard
     ├── indeed/             # Fonte Indeed (JobSpy): IndeedSource (prefixo in-)
     ├── glassdoor/          # Fonte Glassdoor (JobSpy): GlassdoorSource (prefixo gd-), sempre manual
-    └── gupy/               # Fonte Gupy (página pública, sem JobSpy): GupySource (prefixo gp-), sempre manual
-        ├── client.py       #   busca na página pública, parsing do __NEXT_DATA__, normalização
-        └── source.py       #   GupySource: descarta banco de talentos e prazo vencido
+    └── gupy/               # Fonte Gupy (página pública, sem JobSpy): GupySource (prefixo gp-), candidatura automática com sessão
+        ├── client.py       #   busca na página pública, leitura da página da vaga (fetch_job_details), normalização, GUPY_AUTH_PATH
+        ├── source.py       #   GupySource: descarta banco de talentos e prazo vencido; canal auto_form
+        ├── apply.py        #   fluxo da candidatura no navegador (passos e perguntas da Gupy)
+        └── texts.py        #   valida o texto de apresentação e as respostas geradas pela IA
     └── email_manual/       # E-mail manual para recrutador (não varre nada; usa o mesmo portão)
         ├── source.py
         └── views.py
@@ -79,7 +81,7 @@ loop interno (APPROVAL_POLL_INTERVAL_SECONDS): background_tick
   │    rejeitada → on_rejected
   │    aprovada  → deliver:
   │                resume.build_resume (.docx)
-  │                canal: manual (Telegram) | formulário (apply_form, fila + tick) | e-mail (SMTP)
+  │                canal: manual (Telegram) | formulário (apply_form, fila + tick) | Gupy (auto_form, fila + tick) | e-mail (SMTP)
   │                → store.update_status → approvals.resolve (ou mark_failed → "🔄 Tentar de novo")
   └─ tick de cada fonte: candidatura automática em andamento, perguntas ao usuário, mensagens
 ```
@@ -92,11 +94,11 @@ O projeto não tem camadas de API ou banco. Ele se organiza em três níveis:
 
 1. **Núcleo** (`main.py`, `telegram_dispatcher.py`, `approvals.py`, `notifier.py`, `telegram_api.py`):
    conhece o ciclo de vida genérico (varredura → pedido de aprovação → decisão → entrega) e nunca
-   pergunta qual fonte é a dona de um item. Só o `main.py` abre o navegador (Playwright); as fontes
+   pergunta qual fonte é a dona de um item. Só o `main.py` e o `dry_run.py` abrem o navegador (Playwright); as fontes
    recebem o `browser` em `start` e só o usam se precisarem (`needs_browser`).
 2. **Fontes** (`sources/<fonte>/`): tudo que é específico de um site ou canal. Implementam `JobSource`
-   e são registradas em `sources/registry.py`. Só as fontes LinkedIn e Indeed usam o navegador, e só
-   para o formulário externo (quando `auto_apply` está ligado).
+   e são registradas em `sources/registry.py`. As fontes LinkedIn, Indeed e Gupy usam o navegador, só para
+   a candidatura (formulário externo ou Gupy) e só com `auto_apply` ligado.
 3. **Serviços de apoio** (`profile`, `resume`, `ai_writer`, `filter`, `email_sender`): funções puras
    ou chamadas externas isoladas, reutilizadas pelas fontes. `ai_writer` e `email_sender` têm
    falha silenciosa (retornam `None` ou `(False, motivo)`), e nunca derrubam o ciclo.
@@ -119,7 +121,7 @@ Regra de dependência: o núcleo não importa fontes específicas, e fontes não
   fora do git. Ver `deploy/README.md`.
 - **Uma instância só:** o bot não deve rodar no PC e no servidor ao mesmo tempo (mesmo bot do Telegram).
 - **Serviços externos:** LinkedIn, Indeed e Glassdoor (dados públicos, via JobSpy), Gupy (página pública de
-  busca, via `requests`), Telegram Bot API (só `getUpdates`
+  busca e da vaga, via `requests`; candidatura no Chromium, com a sessão importada), Telegram Bot API (só `getUpdates`
   com `timeout=0`, sem long-poll), Gemini ou Anthropic (IA), servidor SMTP (e-mail).
 - **Persistência:** arquivos JSON em `data/` com escrita atômica (ver `database.md`).
 
@@ -141,7 +143,7 @@ Regra de dependência: o núcleo não importa fontes específicas, e fontes não
 - **Estado simples e recuperável.** Sem banco, sem fila externa, sem agendador: tudo em JSON com
   escrita atômica (`.tmp` + `os.replace`) e um lock por módulo.
 - **Simulação fiel.** `dry_run.py` executa busca, filtros e IA reais, mas nunca grava o registro real
-  nem candidata ou envia.
+  nem candidata ou envia. A exceção é o rascunho que a Gupy cria ao abrir a vaga, que fica na conta do usuário.
 - **Segredos só no ambiente.** Credenciais, chaves de IA e pretensão salarial vêm do `.env`. Nada disso
   é gravado em `data/` nem em log.
 
@@ -152,8 +154,8 @@ Regra de dependência: o núcleo não importa fontes específicas, e fontes não
 Cada módulo tem uma responsabilidade única.
 
 - **`main.py`** — ponto de entrada, só orquestra. Carrega config e env; abre o Chromium **só se alguma
-  fonte ativa tiver `needs_browser`** (hoje: LinkedIn e Indeed com `application.auto_apply` ligado;
-  Glassdoor e Gupy nunca precisam). Chama `start(browser)` de cada fonte via `_SourceStarter` (False ou
+  fonte ativa tiver `needs_browser`** (hoje: LinkedIn, Indeed e Gupy com `application.auto_apply` ligado;
+  Glassdoor nunca precisa). Chama `start(browser)` de cada fonte via `_SourceStarter` (False ou
   exceção → só ESSA fonte fica fora e é tentada de novo a cada varredura; notifica `source_disabled`/
   `source_started`). Roda `run_cycle` de cada fonte ativa via `_CycleGuard` (contador de falhas
   consecutivas POR fonte; notifica `cycle_error`/`cycle_recovered` só na 1ª falha e na recuperação). No
@@ -161,8 +163,11 @@ Cada módulo tem uma responsabilidade única.
   `tick(config)` de cada fonte, cada etapa com seu próprio `_protegido`. Registra `SIGTERM` como
   `KeyboardInterrupt` (parada limpa com notificação). Hot reload só entre ticks.
 - **`dry_run.py`** — mesmo modelo de fontes, mas chama `simulate_cycle(config, seen, with_resume)` de
-  cada fonte com `supports_dry_run`. Não abre navegador nem grava em `data/<fonte>_jobs.json` ou
-  `pending_approvals.json`; o que viu fica em `data/dry_run_seen.json`. Mensagens com prefixo `[DRY RUN]`
+  cada fonte com `supports_dry_run`. Abre o Chromium visível (`headless=False`; `--headless` força headless) só se
+  alguma fonte ativa com `supports_dry_run` tiver `needs_browser`, e chama `start(browser)` dessas fontes; se o
+  Chromium não abrir, loga WARNING e segue sem simulação de candidatura. Não grava em `data/<fonte>_jobs.json`
+  ou `pending_approvals.json`; o que viu fica em `data/dry_run_seen.json`. `JobBoardSource.simulate_cycle` roda
+  `run_auto_application(..., dry_run=True)` na primeira vaga de canal automático de cada fonte e rodada. Mensagens com prefixo `[DRY RUN]`
   e sem botões; no máximo um `.docx` por fonte e por rodada (`--no-resume` desliga). Cada fonte envia o
   próprio aviso de bloqueio/falha e o resumo da rodada, com a sua tag (`dry_run.py` não sabe de fonte).
   Não respeita `monitoring.interval_minutes` (só `CHECK_INTERVAL_*`).
@@ -188,17 +193,17 @@ Cada módulo tem uma responsabilidade única.
   → `min_score` → `queue_for_approval`. O teto `max_per_cycle` é checado antes da IA: vaga acima do teto
   não é registrada nem avaliada e volta na próxima busca. Se o Telegram falhar depois da avaliação, a
   vaga fica `notify_failed` com a avaliação e o próximo ciclo reenvia sem chamar a IA.
-  `application_channel(job, config)` → `"external_form"` | `"email"` | `"manual"`; o padrão (LinkedIn) é:
+  `application_channel(job, config)` → `"external_form"` | `"email"` | `"manual"` | `"auto_form"` (Gupy); o padrão (LinkedIn) é:
   Easy Apply → manual; link externo lido da página pública (`fetch_application_url`) → `external_form`;
   sem link e `apply_by_email` com e-mail → `email`; resto → manual. `tick` processa uma candidatura por
-  vez com `apply_form.run_application` (contexto de navegador novo, sem cookies); máx. 3 rodadas de
+  vez com `run_auto_application(item, facts, answers, on_submit, dry_run=False)` (padrão: `apply_form.run_application`, contexto de navegador novo, sem cookies; a Gupy usa `gupy/apply.py` com a sessão importada); máx. 3 rodadas de
   perguntas, depois manual. `callback_routes`: `<prefixo>done`, `<prefixo>qa`, `<prefixo>manual`.
   `handle_reply` recebe a resposta a uma pergunta (texto livre, `force_reply`). Estados da fila
   (`<fonte>_apply.json`): `processing` (nunca clicou em enviar → reexecuta), `submitting` (gravado ANTES
   do clique → num crash vira `submitted_unconfirmed`), `failed` (erro de validação) e `manual_failed`
   (pacote manual não entregue); os dois últimos voltam por `retry_preparation`. `blocked` → manual; erro
   depois do clique → `submitted_unconfirmed`, nunca manual. Respostas de pretensão digitadas no Telegram
-  ficam em `_salary_answers` (só em memória).
+  ficam em `_salary_answers` (só em memória). `auto_channel` (atributo de classe: `external_form` por padrão, `auto_form` na Gupy) é o canal que enfileira a candidatura quando `auto_apply` está ligado, então LinkedIn e Indeed não mudam. `_mark_submitting` grava `submitted_at` (ISO, UTC) antes do clique. Limite diário: `start` valida `application.max_auto_per_day` (inteiro ≥ 0, padrão 1; inválido → `ConfigError`), e `tick` conta os itens da própria fonte com `submitted_at` no dia de hoje (`America/Sao_Paulo`). Acima do limite, o item fica `queued` e `daily_limit_text` sai uma vez (`limit_notified`). `simulate_cycle` chama `run_auto_application(..., dry_run=True)` na primeira vaga de canal automático da rodada e manda `simulation_text`.
 - **`sources/jobboard/jobspy_client.py`** — adaptador JobSpy parametrizado por `site_name`:
   `build_settings(config, section, site_name)` (valida o `config.yaml`; `ConfigError`), `build_queries`
   (produto `keywords × locations`), `search` (passada normal com descrição + passada extra
@@ -216,7 +221,7 @@ Cada módulo tem uma responsabilidade única.
 - **`sources/jobboard/views.py`** — `JobBoardViews(tag, source_name, callback_prefix, ...)`: textos e
   teclados do Telegram com a tag da fonte (`approval_text` com nota, salário, "(estimativa do
   Glassdoor)", "Sua pretensão (CLT|PJ)"; `send_manual_application`, `ask_question`, `notify_failure`,
-  textos do dry run).
+  textos do dry run; `daily_limit_text` e `simulation_text` da candidatura simulada; `gupy_success_text` e `gupy_session_text` da Gupy).
 - **`sources/linkedin/`** — `LinkedInSource` (`site_name="linkedin"`, `id_prefix="li-"`,
   `callback_prefix="li"`). `client.py`, `store.py`, `answers.py` e `views.py` são fachadas que reexportam
   o `jobboard` (mantidas porque o fixture `api` e os testes dependem delas). `apply_form.py` é o
@@ -224,7 +229,7 @@ Cada módulo tem uma responsabilidade única.
   `FIELD_RULES` (campo → dado do perfil, por rótulo normalizado), `contract_regime` (CLT/PJ por rótulo,
   pela vaga ou pelo `employment_type` da Gupy), `plan(...)` (o que preencher, perguntar ou bloquear),
   `detect_blockers` (CAPTCHA/login/Turnstile → `blocked`), `run_application` (até 5 passos; sucesso só com
-  texto de confirmação que não existia antes do envio). Os seletores do formulário estão aqui; `JS_EXTRACT`
+  texto de confirmação que não existia antes do envio). `Outcome` tem o campo `filled` (campos preenchidos, para o dry run); `classify_field` e `_salary_value` também são usados pela Gupy. Os seletores do formulário estão aqui; `JS_EXTRACT`
   ainda não foi validado contra formulários reais.
 - **`sources/indeed/`** — `IndeedSource` (`in-`, `in`). `country` padrão `brazil`. `job_url_direct`
   público e fora de `indeed.com` → `external_form` (sem `fetch_application_url`); senão `email` ou `manual`.
@@ -235,7 +240,25 @@ Cada módulo tem uma responsabilidade única.
   mínimo de 15 min), `search` (uma requisição por termo, timeout 30 s, só a 1ª página; 403/429 →
   `blocked`; outro erro ou HTML sem `__NEXT_DATA__` → erro registrado e segue), `parse_page`,
   `normalize_job` (host da `jobUrl` termina em `.gupy.io`; `on-site` → `onsite`; tipo → `clt`/`pj`).
-  `accept_job` descarta banco de talentos e prazo vencido, sem registrar. Canal sempre `manual`.
+  `accept_job` descarta banco de talentos e prazo vencido, sem registrar. `client.fetch_job_details(job_url)` lê o
+  `__NEXT_DATA__` da página da vaga (`job_id`, `apply_url`, `open`, `steps`; erro → `None`), e `GUPY_AUTH_PATH`
+  aponta para `data/gupy_auth_state.json`. `auto_channel = "auto_form"`. `application_channel`: sem `auto_apply` →
+  `manual`; sem sessão → `manual` ("Sessão da Gupy não importada"); página indisponível ou vaga encerrada →
+  `manual` com o motivo; senão grava `application_url` e `gupy_steps` no job e devolve `auto_form`. `start` só
+  avisa (WARNING, uma vez) se a sessão não existe. `run_auto_application` gera `cover_letter` uma vez (duas
+  tentativas; sem texto válido fica `None`) e chama `apply.run_application`. `_manual` manda o aviso de
+  reimportação da sessão no máximo uma vez por dia (quando o erro é `SESSION_ERROR`). `views.gupy_success_text`
+  monta a mensagem de sucesso com as próximas etapas.
+- **`sources/gupy/apply.py`** — fluxo da candidatura no navegador (`run_application`). Contexto novo com
+  `storage_state=GUPY_AUTH_PATH`; seletores e textos em constantes no topo. O passo atual é reconhecido pelos
+  botões e campos visíveis, porque a URL não muda. Passos: "Continuar", "Dados adicionais" (rádios sem marcação
+  viram "Não"), "Salvar e continuar", perguntas da empresa (`EXTRACT_QUESTIONS`, ignora `disabled`; ordem salário →
+  respostas salvas → IA → `needs_answers` antes de "Salvar e continuar"), texto em
+  `#personalization-step-text-area`, "Finalizar candidatura". Sucesso = "Candidatura finalizada!" visível depois do
+  clique. Login, CAPTCHA ou passo desconhecido → `blocked`; erro depois do clique → `submitted_unconfirmed`.
+  `dry_run=True` para antes do clique de envio e do "Salvar e continuar" das perguntas. Devolve `Outcome` com `filled`.
+- **`sources/gupy/texts.py`** — `validate_text` (número que não está no perfil → `None`) e `validate_answer`
+  (resposta vazia ou com mais de 1000 caracteres → `None`); reaproveita `resume._NUMBERS`.
 - **`sources/email_manual/`** — e-mail manual pra recrutador (`Nome, Assunto, email` no chat;
   `parse_request`; só o `TELEGRAM_CHAT_ID`). **Não é fonte de vagas** (`is_enabled` = False): reaproveita
   o portão de aprovação (prévia ✅/❌, campos editáveis `e` destinatário e `a` assunto,
@@ -263,7 +286,7 @@ Cada módulo tem uma responsabilidade única.
 - **`ai_writer.py`** — Anthropic ou Gemini (`resolve_provider(config)`: `ai.provider`/`ai.model`, com
   fallback para `proposal.ia_*`). `evaluate_job` (JSON validado: `score` 0–100, `summary`, `strengths`,
   `gaps`; desvio → `None`, "avaliação indisponível") e `tailor_resume` (JSON com `language`, `headline`,
-  `summary`, `skills`, `positions[{index, bullets}]`). Pretensão salarial entra só no prompt de
+  `summary`, `skills`, `positions[{index, bullets}]`). `write_cover_letter` (texto de apresentação da Gupy: JSON com `language` e `text`, até 1500 caracteres) e `answer_questions` (respostas da Gupy: só com fatos do perfil; opção fora da lista vira `None`; salário nunca é respondido pela IA). Pretensão salarial entra só no prompt de
   `evaluate_job`.
 - **`profile.py`** — lê o export do LinkedIn (pasta ou `.zip`): `Profile.csv` e `Positions.csv`
   obrigatórios; tolera "Notes:" e BOM; texto fora do alfabeto latino gera um WARNING por carga.
@@ -282,7 +305,7 @@ Cada módulo tem uma responsabilidade única.
 - **`email_sender.py`** — SMTP: `send(to, subject, body, attachment, body_html, bcc)` → `(ok, detalhe)`,
   nunca levanta exceção. `render_links` gera o HTML de `[texto](url)`.
 - **`import_cookies.py`** — cookies do Cookie-Editor → `data/<site>_auth_state.json` (`storage_state`
-  do Playwright), validando o login. `SITES = {"linkedin": ...}`.
+  do Playwright), validando o login. `SITES = {"linkedin", "gupy"}` (`--site`, padrão `linkedin`). A entrada `gupy` filtra cookies de `gupy.io`, grava em `GUPY_AUTH_PATH` e valida abrindo `portal.gupy.io`. A gravação acontece antes da validação; uma validação negativa só gera aviso.
 - **`hot_reload.py`** — `CodeWatcher` (mtime+tamanho dos `.py` de `bot/`, `config.yaml` e `.env`).
   Alteração estável (`HOT_RELOAD_DEBOUNCE_SECONDS`) que passa em `_validar` (YAML + import de `main.py`
   em processo separado) → `os.execve`. Validação falhou → avisa e segue com o código antigo.
@@ -296,8 +319,10 @@ Cada módulo tem uma responsabilidade única.
 - **Canal de candidatura por fonte.** LinkedIn: Easy Apply nunca é automatizado (risco à conta); link
   externo + `auto_apply` → formulário automático; sem link + `apply_by_email` + e-mail → SMTP; resto →
   manual. Indeed: link externo público segue o mesmo fluxo; "Candidatura simplificada" é manual.
-  Glassdoor e Gupy: sempre manual. CAPTCHA, login, criação de conta e upload que não seja o currículo
+  Glassdoor: sempre manual. Gupy: `auto_form` com `auto_apply` ligado e sessão importada; senão manual. CAPTCHA, login, criação de conta e upload que não seja o currículo
   bloqueiam (vão pro manual).
+- **Limite diário de candidaturas automáticas.** `application.max_auto_per_day` (padrão 1) vale por fonte, para
+  LinkedIn, Indeed e Gupy. Acima do limite a vaga fica na fila (`queued`), sem envio, e o aviso sai uma vez.
 - **Bloqueio e intervalo são por fonte.** Cada fonte tem o seu `data/<fonte>_state.json`; o bloqueio de
   uma não atrasa as outras. Nunca proxy nem troca de IP/User-Agent; a Gupy usa o User-Agent padrão do
   `requests`.

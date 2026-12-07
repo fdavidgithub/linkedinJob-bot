@@ -31,6 +31,7 @@ tests/
 ├── fakes.py                    # fonte fictícia (_FonteFake) usada pelo teste do registro
 ├── snapshots/                  # textos e teclados exatos das mensagens do Telegram (JSON)
 ├── test_ai_writer.py
+├── test_auto_apply_limit.py    # limite diário de candidaturas automáticas (relógio injetado)
 ├── test_dry_run.py
 ├── test_email_manual.py
 ├── test_filter.py
@@ -39,16 +40,21 @@ tests/
 ├── test_imports.py
 ├── test_legacy_entries.py      # entradas antigas de pending_approvals.json (fontes removidas)
 ├── test_glassdoor_source.py    # ciclo da fonte Glassdoor (JobSpy falso)
+├── test_gupy_apply.py          # fluxo da candidatura na Gupy (páginas falsas e fixtures do §5 da spec)
 ├── test_gupy_client.py         # página pública da Gupy (fixture HTML) e normalização
+├── test_gupy_details.py        # leitura da página da vaga (fetch_job_details)
+├── test_gupy_source.py         # canal automático da Gupy, texto gerado e mensagens
+├── test_gupy_texts.py          # validação do texto de apresentação e das respostas da IA
 ├── test_indeed_source.py       # ciclo da fonte Indeed (JobSpy falso)
 ├── test_jobboard_client.py     # adaptador JobSpy compartilhado
 ├── test_jobboard_deduplication.py  # deduplicação entre fontes
 ├── test_linkedin_apply.py      # formulário externo com objetos falsos de página
 ├── test_linkedin_client.py     # fachada do LinkedIn sobre o adaptador JobSpy (com scrape falso)
 ├── test_linkedin_source.py     # ciclo da fonte LinkedIn
+├── test_logging_setup.py       # logs compartilhados entre os módulos
 ├── test_main_boot.py
 ├── test_multi_source_integration.py  # quatro fontes juntas: ciclo, dry run, vaga repetida entre fontes, bloqueio identificado
-├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html)
+├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html)
 ├── test_profile.py
 ├── test_resume.py
 ├── test_salary_expectation.py
