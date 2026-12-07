@@ -87,6 +87,13 @@ talentos) da Agriness, **sem clicar em "Finalizar candidatura"**.
    com `textarea[name^="additional-question-textarea-"]` e
    `input[type=radio][name^="additional-question-input-"]` (rótulo do enunciado no texto
    "N. <pergunta> *"; as opções são os rótulos dos rádios) → **"Salvar e continuar"**.
+   - **O markup das perguntas varia por empresa (observado em 2026-12-07, vaga gp-12966996 da
+     SoftExpert):** lá o `name`/`id` do campo é o próprio texto da pergunta (ex.:
+     `name="Qual sua pretensão salarial?"`), o enunciado é um `<h3>N. <pergunta> *</h3>` irmão anterior
+     do bloco do campo, e a pergunta já respondida vem `disabled`. Por isso as perguntas são
+     identificadas pela **estrutura** da tela (dentro de `<main>`: enunciado que começa com "N. "
+     seguido dos campos do bloco), nunca pelo prefixo do `name`. Fixture:
+     `tests/fixtures/gupy_apply_questions_named_answered.html`.
    - **Perguntas já respondidas antes**, no mesmo formulário da empresa, vêm **preenchidas e
      `disabled`**. Campo `disabled` é ignorado: não é preenchido nem perguntado.
    - O `apply_form.JS_EXTRACT` usa o rótulo da 1ª opção ("Sim", "People e Culture") como

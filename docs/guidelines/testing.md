@@ -55,7 +55,7 @@ tests/
 ├── test_logging_setup.py       # logs compartilhados entre os módulos
 ├── test_main_boot.py
 ├── test_multi_source_integration.py  # quatro fontes juntas: ciclo, dry run, vaga repetida entre fontes, bloqueio identificado
-├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html, inclusive gupy_apply_questions_empty.html)
+├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html, inclusive gupy_apply_questions_empty.html e gupy_apply_questions_named_answered.html, a tela da SoftExpert com `name` igual ao texto da pergunta e campo `disabled`)
 ├── test_profile.py
 ├── test_resume.py
 ├── test_salary_expectation.py
@@ -112,8 +112,8 @@ Se um refactor mover uma função de módulo, só o `api` muda. Os testes e os s
 
 ## Chromium local
 
-`test_gupy_extract_questions.py` é o único teste que abre um navegador: roda o JavaScript de extração
-sobre a fixture com `page.set_content`, sem rede. Se o Chromium do Playwright não estiver instalado, o
+`test_gupy_extract_questions.py` é o único teste que abre um navegador: roda o JavaScript de extração e de contagem
+sobre as fixtures das perguntas (Agriness, vazia e SoftExpert) com `page.set_content`, sem rede. Se o Chromium do Playwright não estiver instalado, o
 teste é **pulado** com `pytest.skip` e o motivo (não falha). Não há marcadores customizados no `pytest.ini`.
 
 ---

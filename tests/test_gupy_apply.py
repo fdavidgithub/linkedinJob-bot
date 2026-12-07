@@ -27,6 +27,12 @@ class Locator:
     def check(self):
         self.page.filled.append((self.selector, 'checked'))
 
+    def nth(self, index):
+        return Locator(self.page, f'{self.selector}[{index}]')
+
+    def select_option(self, **kwargs):
+        self.page.filled.append((self.selector, kwargs))
+
     def get_by_label(self, label, **kwargs):
         return Locator(self.page, self.selector + ':' + label)
 
@@ -69,6 +75,8 @@ class Page:
     def evaluate(self, script):
         if script == apply.SCREEN:
             return '|'.join(tag.get_text(strip=True) for tag in self.soup.select('h1,h2,h3,button'))
+        if script == apply.COUNT_QUESTIONS:
+            return len(self.soup.select('main textarea, main input, main select'))
         return self.questions if hasattr(self, 'questions') else []
 
     def wait_for_timeout(self, *args):
@@ -414,3 +422,33 @@ def test_first_step_that_never_renders_is_unknown_step_after_the_wait(caplog):
     assert result.status == 'blocked' and result.detail == apply.UNKNOWN_STEP
     assert apply.FIRST_STEP_ATTEMPTS - 1 <= page.waits <= apply.FIRST_STEP_ATTEMPTS + 2
     assert 'Gupy first step wait timed out' in caplog.text
+
+
+def test_questions_are_filled_through_the_marker_attribute_not_the_name():
+    page = Page(['questions'])
+    page.questions = [_question('Algo?', qid='q0'), {**_question('Time?', qid='q1', options=['A', 'B']), 'type': 'radio'}]
+    run(page, dry_run=True, answers={'algo': 'x', 'time': 'B'})
+    assert page.filled == [('[data-jmb-q="q0"]', 'x'), ('[data-jmb-q="q1"][1]', 'checked')]
+
+
+def test_softexpert_screen_with_only_answered_questions_is_saved_and_continues(caplog):
+    caplog.set_level('INFO')
+    page = Page(['questions_named_answered', 'personalize_modal', 'personalization', 'finished'])
+    page.questions = []
+    result, _ = run(page)
+    assert result.status == 'applied'
+    assert page.clicks[0] == 'Salvar e continuar'
+    assert 'all fields are disabled' in caplog.text
+
+
+def test_enabled_softexpert_salary_question_is_filled_by_the_salary_rule_without_ai():
+    page = Page(['questions_named_answered'])
+    page.questions = [{'qid': 'q0', 'name': 'Qual sua pretensão salarial?', 'label': 'Qual sua pretensão salarial?', 'type': 'text', 'required': True, 'options': []}]
+    calls = []
+    browser = Browser(page)
+    item = {'application_url': 'https://company.gupy.io/apply', 'cover_letter': 'x', 'job': {'salary_min': 5000, 'salary_max': 7000}}
+    result = apply.run_application(browser, item, {}, {}, lambda q: calls.append(q) or {}, {'clt': 6000, 'pj': 8000}, lambda: None, dry_run=True)
+    assert calls == []
+    assert result.status == 'submitted_unconfirmed'
+    assert [entry['label'] for entry in result.filled] == ['Qual sua pretensão salarial?']
+    assert page.filled and page.filled[0][0] == '[data-jmb-q="q0"]' and 'R$' in page.filled[0][1]

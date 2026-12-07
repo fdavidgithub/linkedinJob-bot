@@ -10,6 +10,8 @@ import pytest
 from bot.sources.gupy import apply
 
 FIXTURE = Path(__file__).parent / "fixtures" / "gupy_apply_questions.html"
+EMPTY = Path(__file__).parent / "fixtures" / "gupy_apply_questions_empty.html"
+NAMED = Path(__file__).parent / "fixtures" / "gupy_apply_questions_named_answered.html"
 
 
 @pytest.fixture(scope="module")
@@ -54,3 +56,36 @@ def test_disabled_fields_are_ignored(chromium_page):
 def test_only_disabled_question_is_skipped(chromium_page):
     html = FIXTURE.read_text().replace("<textarea ", "<textarea disabled ")
     assert [q["type"] for q in _extract(chromium_page, html)] == ["radio"]
+
+
+def _count(page, html):
+    page.set_content(html)
+    return page.evaluate(apply.COUNT_QUESTIONS)
+
+
+def test_count_distinguishes_empty_from_all_disabled(chromium_page):
+    assert _count(chromium_page, EMPTY.read_text()) == 0
+    assert _count(chromium_page, FIXTURE.read_text()) == 2
+    assert _count(chromium_page, FIXTURE.read_text().replace("<textarea ", "<textarea disabled ").replace('type="radio"', 'type="radio" disabled')) == 2
+
+
+def test_answered_named_question_is_counted_but_not_extracted(chromium_page):
+    html = NAMED.read_text()
+    assert _extract(chromium_page, html) == []
+    assert _count(chromium_page, html) == 1
+
+
+def test_enabled_named_question_is_extracted_by_structure(chromium_page):
+    html = NAMED.read_text().replace(' disabled=""', "")
+    html = html.replace("5000 (ficticio)", "")
+    (question,) = _extract(chromium_page, html)
+    assert question["label"] == "Qual sua pretensão salarial?"
+    assert question["required"] is True and question["type"] == "text" and question["options"] == []
+    assert question["name"] == "Qual sua pretensão salarial?"
+    chromium_page.locator(f'[{apply.QUESTION_ATTR}="{question["qid"]}"]').fill("7000")
+    assert chromium_page.input_value("textarea") == "7000"
+
+
+def test_header_menu_and_cookie_banner_are_not_questions(chromium_page):
+    html = NAMED.read_text().replace(' disabled=""', "")
+    assert len(_extract(chromium_page, html)) == 1

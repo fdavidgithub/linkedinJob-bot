@@ -16,7 +16,7 @@ FINISH = 'Finalizar candidatura'
 SUCCESS = 'Candidatura finalizada!'
 PRESENTATION = '#personalization-step-text-area'
 RADIO_GROUPS = ('radioGroupIsIndicatedTitle', 'radioGroupIsCompanyEmployeeTitle')
-QUESTION_SELECTOR = 'textarea[name^="additional-question-textarea-"], input[name^="additional-question-input-"]'
+QUESTION_ATTR = 'data-jmb-q'  # marks each extracted field so filling never depends on its name or id
 SESSION_ERROR = 'Sessão da Gupy expirada ou login exigido'
 CAPTCHA_ERROR = 'CAPTCHA na Gupy'
 NOT_ADVANCING = 'A Gupy não avançou de passo'
@@ -33,23 +33,50 @@ FIRST_STEP_ATTEMPTS = 30  # ~15 s: the SPA renders the first step a few seconds 
 # Visible headings and buttons identify the current screen (the URL does not change between steps).
 SCREEN = "() => [...document.querySelectorAll('h1,h2,h3,button')].filter(e => e.getClientRects().length > 0).map(e => e.innerText.trim()).join('|')"
 
-# The label is the question heading, not the first option's label.
-EXTRACT_QUESTIONS = r'''() => {
- const result = [];
- for (const el of document.querySelectorAll('textarea[name^="additional-question-textarea-"]')) {
-  if (el.disabled) continue;
-  const label = document.querySelector(`label[for="${el.id}"]`)?.innerText || '';
-  result.push({qid: el.name, name: el.name, label: label.replace(/^\s*\d+\.\s*/, '').replace(/\s*\*\s*$/, '').trim(), type:'text', required:/\*\s*$/.test(label) || el.getAttribute('aria-required') === 'true', options:[]});
- }
- for (const group of document.querySelectorAll('fieldset[name^="additional-question-input-"]')) {
-  const inputs = [...group.querySelectorAll('input[type="radio"]')].filter(e => !e.disabled);
-  if (!inputs.length) continue;
-  const label = group.querySelector(':scope > label')?.innerText || '';
-  const options = inputs.map(e => e.closest('label')?.innerText.trim() || '');
-  result.push({qid:inputs[0].name, name:inputs[0].name, label:label.replace(/^\s*\d+\.\s*/, '').replace(/\s*\*\s*$/, '').trim(), type:'radio', required:/\*\s*$/.test(label), options});
- }
- return result;
-}'''
+# The questions are found by the screen structure, not by field names: the markup varies per company
+# (name="additional-question-..." at one, name = the question text at another). Inside <main>, a question
+# starts at an element whose own text begins with "N. " and owns the fields that follow, up to the next one.
+SCAN_QUESTIONS = r'''
+ const scan = (mark) => {
+  const root = document.querySelector('main') || document.body;
+  const clean = text => text.replace(/^\s*\d+\.\s*/, '').replace(/\s*\*\s*$/, '').replace(/\s+/g, ' ').trim();
+  const typeOf = el => el.tagName === 'TEXTAREA' ? 'text' : el.tagName === 'SELECT' ? 'select' : (el.type === 'number' ? 'number' : el.type === 'radio' ? 'radio' : el.type === 'checkbox' ? 'checkbox' : 'text');
+  const questions = [];
+  let heading = null, groups = new Map();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  for (let node = walker.currentNode; node; node = walker.nextNode()) {
+   const tag = node.tagName;
+   if (['TEXTAREA', 'SELECT', 'OPTION', 'SCRIPT', 'STYLE', 'BUTTON'].includes(tag)) {
+    if (!heading || tag === 'OPTION' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'BUTTON') continue;
+   } else if (tag !== 'INPUT') {
+    const own = [...node.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('');
+    if (/^\s*\d+\.\s/.test(own)) { heading = node.textContent; groups = new Map(); }
+    continue;
+   }
+   if (!heading) continue;
+   if (tag === 'INPUT' && !['text', 'number', 'email', 'tel', 'url', 'search', 'radio', 'checkbox', ''].includes(node.type)) continue;
+   const type = typeOf(node);
+   const grouped = type === 'radio' || type === 'checkbox';
+   const key = grouped ? node.name : null;
+   let question = grouped ? groups.get(key) : null;
+   if (!question) {
+    question = {qid: 'q' + questions.length, name: node.name || node.id || '', label: clean(heading), type, required: /\*\s*$/.test(heading.trim()), options: [], disabled: true, els: []};
+    questions.push(question);
+    if (grouped) groups.set(key, question);
+   }
+   if (node.getAttribute('aria-required') === 'true' || node.closest('[aria-required="true"]')) question.required = true;
+   if (node.disabled) continue;
+   question.disabled = false;
+   question.els.push(node);
+   if (grouped) question.options.push(node.closest('label')?.innerText.trim() || '');
+   else if (type === 'select') question.options = [...node.options].filter(o => o.value).map(o => o.text.trim());
+  }
+  if (mark) for (const q of questions) q.els.forEach(el => el.setAttribute('data-jmb-q', q.qid));
+  return questions.map(({els, ...q}) => q);
+ };
+'''
+EXTRACT_QUESTIONS = '() => {' + SCAN_QUESTIONS + " return scan(true).filter(q => !q.disabled).map(({disabled, ...q}) => q); }"
+COUNT_QUESTIONS = '() => {' + SCAN_QUESTIONS + ' return scan(false).length; }'  # enabled or disabled
 
 
 def _visible(page, name):
@@ -57,9 +84,14 @@ def _visible(page, name):
     return button.first if button.count() and button.first.is_visible() else None
 
 
+def _question_count(page):
+    """Question fields (enabled or disabled) in the company questions screen."""
+    return page.evaluate(COUNT_QUESTIONS)
+
+
 def _questions_screen(page):
     """The company questions form, or its title and save button while the fields have not loaded yet."""
-    if page.locator(QUESTION_SELECTOR).count():
+    if _question_count(page):
         return not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count()
     return bool(page.get_by_role('heading', name=QUESTIONS_TITLE).count() and _visible(page, SAVE))
 
@@ -67,7 +99,7 @@ def _questions_screen(page):
 def _wait_for_question_fields(page):
     """Fields (enabled or disabled) present in the page; waits up to ~10 s for them to load."""
     for attempt in range(QUESTIONS_ATTEMPTS):
-        if page.locator(QUESTION_SELECTOR).count():
+        if _question_count(page):
             return True
         if attempt < QUESTIONS_ATTEMPTS - 1:
             page.wait_for_timeout(POLL_MS)
@@ -106,12 +138,13 @@ def _fill_questions(page, questions, facts, saved, ai, salaries, job):
             if question.get('required'):
                 missing.append({**question, 'message_id': None, 'answer': None})
             continue
-        name = question['name']
-        if question.get('type') == 'radio':
-            # The option's label wraps its input in the captured form.
-            page.locator(f'fieldset[name="{name}"]').get_by_label(value, exact=True).check()
+        field = page.locator(f'[{QUESTION_ATTR}="{question["qid"]}"]')
+        if question.get('type') in ('radio', 'checkbox'):
+            field.nth(question['options'].index(value)).check()
+        elif question.get('type') == 'select':
+            field.select_option(label=str(value))
         else:
-            page.locator(f'textarea[name="{name}"]').fill(str(value))
+            field.fill(str(value))
         fills.append({'label': question['label'], 'value': str(value)})
     skipped = sum(1 for question in questions if not question.get('required') and question['qid'] not in values)
     log.info("Gupy questions filled=%d to_telegram=%d skipped_optional=%d", len(fills), len(missing), skipped)
