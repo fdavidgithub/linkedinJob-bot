@@ -1,4 +1,5 @@
 .env
+.envrc
 config.yaml
 venv/
 __pycache__/
