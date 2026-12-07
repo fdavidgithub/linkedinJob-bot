@@ -27,7 +27,7 @@ confirmação depois do ✅.
 | G5 | **Limite diário de candidaturas automáticas por plataforma**: `application.max_auto_per_day` em cada fonte de vagas (`linkedin`, `indeed`, `gupy`), **padrão 1**. O dia é contado no fuso `America/Sao_Paulo` e só entram candidaturas que chegaram ao clique de envio. Vaga aprovada acima do limite **fica na fila** e é enviada no próximo dia com vaga livre. O usuário recebe um aviso, uma vez por vaga. |
 | G6 | **Dry run com navegador visível**: quando uma fonte ativa tem `auto_apply`, o `dry_run.py` abre o Chromium com `headless=False` (a opção `--headless` força headless). Em cada rodada e por fonte, a primeira vaga enviada ao Telegram cujo canal é automático percorre o formulário inteiro **sem clicar em enviar**. O bot manda `[DRY RUN]` com o texto de apresentação, as respostas e o que bloquearia. O `main.py` continua como está (`HEADLESS`, padrão `true`). |
 | G7 | Antes de abrir o navegador, o bot lê a **página pública da vaga** (`__NEXT_DATA__` → `props.pageProps.job`): `status`, `registerEndDate`, `questionForm`, `jobSteps`. Vaga encerrada → manual com o motivo. As etapas depois do cadastro (testes, entrevistas) entram na mensagem de sucesso, para o usuário saber o que vem a seguir. |
-| G8 | **Barreiras não são contornadas**: CAPTCHA, redirecionamento para login, upload obrigatório que não seja currículo ou pedido de completar o perfil → `blocked` → manual com o motivo. Página dizendo que o usuário **já se candidatou** → status `applied` com o detalhe "já inscrito". |
+| G8 | **Barreiras não são contornadas**: CAPTCHA, redirecionamento para login, upload obrigatório que não seja currículo, pedido de completar o perfil ou passo desconhecido → `blocked` → manual com o motivo. A Gupy não mostra "já inscrito" (§5): a proteção contra duplicidade é a do próprio bot. |
 | G9 | Sem evasão: nada de stealth, troca de User-Agent, proxy, pausas aleatórias ou resolução de CAPTCHA. Contexto de navegador novo por candidatura, com o `storage_state` da Gupy. |
 | G10 | Executor da implementação: **OpenCode**, orquestrado pela skill `orca-pipeline` (a sessão roda no Orca). |
 
@@ -53,21 +53,90 @@ confirmação depois do ✅.
 - O cabeçalho oferece "Fazer login como candidato(a)", portanto o fluxo de candidatura exige
   sessão.
 
-## 5. Fatos a verificar (descoberta com a sessão do usuário — Tarefa 2 do plano)
+## 5. Descoberta com a sessão do usuário (Tarefa 0, 2026-12-06)
 
-Sem a sessão do usuário estes pontos não podem ser vistos. Eles **precisam ser registrados
-antes da Tarefa 4**, com fixtures HTML anonimizadas em `tests/fixtures/`:
+Feita com os cookies do usuário, navegador visível, nas vagas 12890684 e 7781687 (banco de
+talentos) da Agriness, **sem clicar em "Finalizar candidatura"**.
 
-1. O domínio dos cookies de sessão (`.gupy.io`? `login.gupy.io`?) e uma URL que diferencie
-   "logado" de "deslogado", para validar a importação.
-2. O fluxo depois do `/apply`: quantos passos, como aparecem o campo do texto de apresentação
-   (rótulo, `maxlength`), as perguntas da empresa (tipos: texto, seleção, rádio, checkbox) e o
-   botão final de envio.
-3. O texto ou elemento que confirma a candidatura e o que aparece quando o usuário já se
-   candidatou.
-4. Como a Gupy mostra o pedido de completar o perfil ou de enviar documentos.
-5. Se `questionForm` na página pública traz as perguntas da empresa (o que permitiria
-   gerar as respostas antes de abrir o navegador).
+**Sessão**
+- O export do Cookie-Editor traz 7 cookies: 6 em `.gupy.io` (entre eles
+  `candidate_secure_token` e `candidate_logged_in`) e 1 no subdomínio da empresa.
+  `domain_suffix="gupy.io"` pega todos.
+- Ao abrir `https://<empresa>.gupy.io/candidates/jobs/<id>/apply`, a página passa por
+  `/candidates/auth` (SSO) e volta sozinha. Em ~5 s chega em
+  `/candidates/applications/<applicationId>/steps/<stepId>/curriculum`. **Logado** = a URL final
+  contém `/candidates/applications/`. Se a URL parar em `/candidates/auth`, em `login` ou
+  mostrar campo de senha, a sessão expirou. Esse também é o validador do `import_cookies`,
+  usando uma vaga qualquer: aceitar uma URL de vaga como argumento opcional, ou validar só
+  pela ausência de redirecionamento para login em `https://portal.gupy.io/`. Escolha do
+  executor, documentada no código.
+- **Abrir o `/apply` cria a candidatura em rascunho** (`applicationId` novo). Por isso o dry
+  run também cria um rascunho, e a mensagem `[DRY RUN]` precisa avisar isso.
+
+**Passos observados** (todos no mesmo path `.../curriculum`, a URL não muda entre eles)
+1. Boas-vindas: "Olá <nome>, vamos continuar sua candidatura?" → botão **"Continuar"**.
+   Aparece toda vez que o `/apply` é aberto, mesmo com o rascunho já salvo.
+2. **"Dados adicionais"**: rádios fixos da Gupy `name="radioGroupIsIndicatedTitle"`
+   ("Alguém que trabalha nesta empresa indicou você para esta vaga?") e
+   `name="radioGroupIsCompanyEmployeeTitle"` ("Você trabalha na empresa <empresa>?"), com
+   Sim/Não, mais o texto opcional `name="howDidYouHearAboutUs"`. Botão **"Salvar e
+   continuar"**. Regra: os dois rádios recebem **"Não"** quando não estão marcados. Se o
+   usuário precisar de outro valor, isso fica para depois. `howDidYouHearAboutUs` fica vazio.
+3. **"Perguntas criadas pela empresa"** (nem toda vaga tem): tela de introdução com o aviso
+   "as respostas não poderão ser editadas depois" → botão **"Responder agora"** → formulário
+   com `textarea[name^="additional-question-textarea-"]` e
+   `input[type=radio][name^="additional-question-input-"]` (rótulo do enunciado no texto
+   "N. <pergunta> *"; as opções são os rótulos dos rádios) → **"Salvar e continuar"**.
+   - **Perguntas já respondidas antes**, no mesmo formulário da empresa, vêm **preenchidas e
+     `disabled`**. Campo `disabled` é ignorado: não é preenchido nem perguntado.
+   - O `apply_form.JS_EXTRACT` usa o rótulo da 1ª opção ("Sim", "People e Culture") como
+     rótulo do grupo de rádio. A Gupy precisa de extração própria do enunciado: o texto do
+     bloco da pergunta, que começa com "N. ". O `JS_EXTRACT` também não ignora `disabled`.
+   - `questionForm` da página pública vem `null` mesmo quando a vaga tem perguntas. Ele **não**
+     serve para prever as perguntas.
+4. Modal **"Apresente-se!" (Opcional)** com **"Personalizar candidatura"** e **"Finalizar
+   candidatura"**.
+5. Tela de personalização (depois de "Personalizar candidatura"):
+   `textarea#personalization-step-text-area` (`maxlength="1500"`, contador "N / 1.500
+   caracteres"; pode vir **preenchido com um texto anterior do usuário**, que é
+   substituído pelo texto gerado) e "Habilidades destacadas"
+   (`button[data-testid="candidate-highlighted-skill"]`, até 3, vindas do currículo da
+   Gupy). As habilidades ficam como a Gupy deixar, fora de escopo. Botão final
+   **"Finalizar candidatura"**.
+
+**Envio final**: o botão é **"Finalizar candidatura"** (o mesmo texto no modal e na tela de
+personalização). O fluxo do bot é sempre: "Personalizar candidatura" → preencher o texto →
+"Finalizar candidatura" da tela de personalização.
+
+**Confirmação** (envio real autorizado pelo usuário no banco de talentos 7781687): em até 2 s
+depois de "Finalizar candidatura", a mesma URL mostra **"Candidatura finalizada!"** e os
+botões **"Acompanhar candidatura"** e **"Revisar meu currículo"**. Sucesso = esse título
+presente e ausente antes do clique. Ele fica numa constante.
+
+**"Já inscrito" não existe na tela.** Reabrir o `/apply` de uma vaga já finalizada mostra o
+mesmo fluxo ("vamos continuar sua candidatura?" → "Dados adicionais" ...). A API
+`private-api.gupy.io/selection-process/candidate/application/<id>/step` devolve
+`registrationComplete: true`, `status: "in_process"` e `currentStepId` igual à etapa Cadastro
+**tanto no rascunho quanto na finalizada**, então não serve para diferenciar. Consequência:
+- G8 muda: não há detecção de "já inscrito". A proteção contra envio duplicado é só a do
+  próprio bot: `already_delivered`, status gravado antes do clique, e `submitting` que vira
+  `submitted_unconfirmed` sem nova tentativa.
+- Vaga em que o usuário se candidatou fora do bot pode ser finalizada de novo. É aceito: o
+  efeito observado é só a tela de confirmação. Documentar no README.
+
+**Não apareceu nas duas vagas**: pedido de completar o perfil ou de enviar documentos. A
+API `curriculum-management/candidate/curriculum/<id>/completion-status` devolve
+`personalInfoCompleted`/`experiencesCompleted`/`formationsCompleted`, mas fica fora de
+escopo. Qualquer tela fora dos passos conhecidos (nenhum botão esperado visível) → `blocked`
+com "Passo desconhecido na Gupy" → manual.
+
+**Fixtures** (anonimizadas: nome trocado, ids pessoais trocados por `1000`, texto de
+apresentação fictício, sem `<script>`/estilos): `tests/fixtures/gupy_job_page.html` (página
+pública mínima com `__NEXT_DATA__`) e `tests/fixtures/gupy_apply_{welcome,additional_data,
+questions_intro,questions,personalize_modal,personalization,finished}.html`. Em
+`gupy_apply_questions.html` as perguntas foram **habilitadas e esvaziadas** de propósito
+(na captura estavam `disabled`, já respondidas); o teste de "campo `disabled` é ignorado"
+adiciona o atributo na própria fixture carregada.
 
 ## 6. Requisitos funcionais
 
@@ -81,7 +150,7 @@ antes da Tarefa 4**, com fixtures HTML anonimizadas em `tests/fixtures/`:
 
 - `fetch_job_details(job_url, http_get=requests.get) -> dict | None`: uma requisição (timeout
   30 s, User-Agent padrão do `requests`), parsing do `__NEXT_DATA__` e retorno de
-  `{"job_id", "apply_url", "open", "question_form", "steps"}`. `open` é falso quando
+  `{"job_id", "apply_url", "open", "steps"}` (`questionForm` não é usado; ver §5). `open` é falso quando
   `status != "published"` ou quando `registerEndDate` já passou. `apply_url` =
   `https://<host da vaga>/candidates/jobs/<id>/apply`. Qualquer erro → `None` (com log).
 
@@ -147,14 +216,20 @@ antes da Tarefa 4**, com fixtures HTML anonimizadas em `tests/fixtures/`:
   - Redirecionamento para login, campo de senha ou CAPTCHA (`apply_form.detect_blockers`) →
     `blocked` ("Sessão da Gupy expirada ou login exigido"). Nesse caso o bot também avisa no
     Telegram para reimportar os cookies, uma vez por dia.
-  - "Já se candidatou" → `applied` com detalhe "já inscrito".
-  - Campos: `apply_form.JS_EXTRACT`/`plan` para dados do perfil, salário e respostas salvas.
-    O que sobrar vai para `answer_questions`. Ainda sobrou → `needs_answers`, e esse grupo
-    contém só as perguntas sem resposta.
-  - Campo do texto de apresentação reconhecido pelos seletores da descoberta. Ele recebe
-    `item["cover_letter"]`.
-  - `on_submit()` antes do clique final. Sucesso só com o sinal de confirmação da descoberta
-    que não existia antes do clique. Erro depois do clique → `submitted_unconfirmed`.
+  - Passos (§5): "Continuar" → "Dados adicionais" (rádios fixos marcados "Não" se vazios)
+    → "Salvar e continuar" → [se aparecer "Responder agora": perguntas da empresa] → modal
+    → "Personalizar candidatura" → texto → "Finalizar candidatura". O passo atual é reconhecido
+    pelos botões e campos visíveis, não pela URL (que não muda).
+  - Perguntas da empresa: extração própria (enunciado "N. <texto>", sem o `*`; opções dos
+    rádios; `disabled` ignorado; obrigatória quando o enunciado termina em `*`). Ordem do G4:
+    salário (`apply_form.classify_field`/`_salary_value`) → respostas salvas →
+    `answer_questions` → sobrou → `needs_answers` **antes** de clicar em "Salvar e continuar"
+    (as respostas não podem ser editadas depois).
+  - `textarea#personalization-step-text-area` recebe `item["cover_letter"]`, apagando o que
+    estiver lá. As habilidades destacadas não são mexidas.
+  - `on_submit()` antes do clique final. Sucesso = "Candidatura finalizada!" visível e
+    ausente antes do clique. Erro depois do clique ou título ausente →
+    `submitted_unconfirmed`.
   - `dry_run=True`: preenche tudo, não clica em enviar e devolve
     `Outcome("submitted_unconfirmed", "Simulation only")` com as respostas usadas (campo novo
     opcional `filled` no `Outcome`, lista de `{label, value}`).
@@ -169,7 +244,10 @@ antes da Tarefa 4**, com fixtures HTML anonimizadas em `tests/fixtures/`:
   bot/import_cookies.py --site gupy). Vaga enviada pro manual."`
 - Dry run: `"[DRY RUN] <tag> Simulação de candidatura: <título>"`, o texto de apresentação
   (truncado em 1500), as respostas (`rótulo: valor`, salário mascarado como "pretensão
-  configurada"), e o bloqueio quando houver. Nada é enviado.
+  configurada"), e o bloqueio quando houver. Nada é enviado. A mensagem avisa que **a Gupy
+  cria um rascunho de candidatura ao abrir a vaga** (§5) e que as perguntas da empresa
+  **não** são salvas no dry run: o dry run para antes do "Salvar e continuar" delas, porque
+  essas respostas não podem ser editadas depois.
 - Snapshots novos para as três mensagens.
 
 ### RF9 — Dry run com navegador (`bot/dry_run.py`, `JobBoardSource.simulate_cycle`)

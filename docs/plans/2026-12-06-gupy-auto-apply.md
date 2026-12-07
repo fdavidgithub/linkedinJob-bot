@@ -16,6 +16,7 @@ Regras gerais para todas as tarefas:
 
 ## Tarefa 0 — Descoberta com a sessão do usuário (orquestrador, ANTES do executor)
 
+**Concluída em 2026-12-06** (resultado na spec §5; fixtures em `tests/fixtures/gupy_*.html`).
 Spec §5. Feita pelo Claude orquestrador com o usuário, não pelo executor.
 
 1. O usuário exporta os cookies da Gupy (Cookie-Editor, logado em `*.gupy.io`).
@@ -95,11 +96,16 @@ Spec RF7. Depende das fixtures da Tarefa 0.
      vez antes do clique → `applied`;
    - pergunta sem base → `needs_answers` só com ela, sem clicar em enviar;
    - salário por `apply_form._salary_value`, nunca pela IA;
-   - login/CAPTCHA → `blocked` com o motivo de sessão; "já inscrito" → `applied` com o
-     detalhe;
+   - login/CAPTCHA → `blocked` com o motivo de sessão; passo desconhecido → `blocked`;
+   - sequência completa usando as fixtures `gupy_apply_*.html` na ordem do §5 da spec
+     (rádios "Não" só quando vazios; pergunta `disabled` ignorada; `needs_answers` antes de
+     "Salvar e continuar" nas perguntas da empresa);
+   - vaga sem perguntas da empresa (pula do "Dados adicionais" direto para o modal);
    - erro depois do clique → `submitted_unconfirmed`; sem sinal de sucesso →
      `submitted_unconfirmed`;
-   - `dry_run=True` → nunca clica em enviar e devolve `filled`;
+   - `dry_run=True` → nunca clica em "Finalizar candidatura" **nem** no "Salvar e continuar"
+     das perguntas da empresa (respostas definitivas); devolve `filled` com o texto e as
+     respostas planejadas;
    - o contexto é criado com `storage_state=GUPY_AUTH_PATH` e sempre fechado.
 2. Implementar `bot/sources/gupy/apply.py` com os seletores e textos da Tarefa 0 em
    constantes. Adicionar o campo opcional `filled` ao `apply_form.Outcome` (padrão lista
