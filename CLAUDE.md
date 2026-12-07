@@ -221,7 +221,8 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
   com número fora do perfil volta ao original. IA falhou → currículo sem personalização, sinalizado
   (`warnings`). `detect_job_language` (pt/en por palavras comuns; ambíguo = pt).
 - `filter.py` — `is_match(job, filters, now)` → `(bool, motivo)`: idade máxima, `require_all`,
-  `require_any`, `exclude_keywords`, `exclude_companies`, `remote_only` (+ `accept_unknown_workplace`),
+  `require_any`, `exclude_keywords`, `exclude_companies`, `countries` (último trecho de `location` com aliases brasil/usa/eua; só país conhecido
+  identifica, o resto passa; remota não é exceção), `remote_only` (+ `accept_unknown_workplace`),
   `workplace_types`, `employment_types`, `seniority`, `min_salary` (só quando a vaga informa salário e a
   moeda bate; normalizado pra mensal conforme `salary_interval`, desconhecido = mensal). Idade máxima em dias
   inteiros (`published_at` é só data). Lista vazia/`null` = não filtra. Sem IA.

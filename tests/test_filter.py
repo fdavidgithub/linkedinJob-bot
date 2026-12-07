@@ -55,3 +55,25 @@ def test_max_age_uses_day_granularity():
 def test_min_salary_is_normalized_to_monthly(interval, amount, expected):
     job = {**BASE, "salary_min": amount, "salary_max": None, "salary_interval": interval}
     assert is_match(job, {"min_salary": 10000, "min_salary_currency": "BRL"}, NOW)[0] is expected
+
+
+@pytest.mark.parametrize("location,countries,expected", [
+    ("São Paulo, SP, Brazil", ["Brasil"], True),
+    ("Campinas, SP, Brasil", ["brazil"], True),
+    ("New York, NY, USA", ["Brasil"], False),
+    ("Austin, Texas, United States", ["Brasil"], False),
+    ("Austin, Texas, Estados Unidos", ["USA"], True),
+    ("Remote, EUA", ["united states"], True),
+    ("Brasil", ["Brasil", "Portugal"], True),
+    ("Campinas", ["Brasil"], True),
+    (None, ["Brasil"], True),
+    ("New York, NY, USA", [], True),
+    ("New York, NY, USA", None, True),
+])
+def test_countries_filter(location, countries, expected):
+    assert is_match({**BASE, "location": location}, {"countries": countries}, NOW)[0] is expected
+
+
+def test_countries_filter_does_not_exempt_remote_jobs():
+    job = {**BASE, "workplace_type": "remote", "location": "United States"}
+    assert is_match(job, {"countries": ["Brasil"]}, NOW) == (False, "país incompatível")

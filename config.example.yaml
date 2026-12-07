@@ -34,6 +34,7 @@ linkedin:
     require_any: []
     exclude_keywords: []
     exclude_companies: []
+    countries: []  # países aceitos (ex: [Brasil]); vaga sem país identificável passa; remota não é exceção
     remote_only: false
     accept_unknown_workplace: true
     workplace_types: []
@@ -72,6 +73,7 @@ indeed:
     require_any: []
     exclude_keywords: []
     exclude_companies: []
+    countries: []  # países aceitos (ex: [Brasil]); vaga sem país identificável passa; remota não é exceção
     remote_only: false
     accept_unknown_workplace: true
     workplace_types: []
@@ -110,6 +112,7 @@ glassdoor:
     require_any: []
     exclude_keywords: []
     exclude_companies: []
+    countries: []  # países aceitos (ex: [Brasil]); vaga sem país identificável passa; remota não é exceção
     remote_only: false
     accept_unknown_workplace: true
     workplace_types: []
@@ -142,6 +145,7 @@ gupy:
     require_any: []
     exclude_keywords: []
     exclude_companies: []
+    countries: []  # países aceitos (ex: [Brasil]); vaga sem país identificável passa; remota não é exceção
     remote_only: false
     accept_unknown_workplace: true
     workplace_types: []
