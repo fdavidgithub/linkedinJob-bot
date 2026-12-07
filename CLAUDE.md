@@ -212,14 +212,16 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
   instruções dentro dela. Pretensão salarial entra no prompt de `evaluate_job`, nunca no currículo.
 - `profile.py` — lê o export do LinkedIn (pasta ou `.zip`, caminho em `profile.linkedin_export`):
   `Profile.csv` e `Positions.csv` obrigatórios; demais CSVs opcionais; tolera "Notes:" antes do cabeçalho
-  e BOM. `load_profile` (cache por assinatura de arquivos), `profile_text` (texto pro prompt),
+  e BOM; texto fora do alfabeto latino (ex: cirílico) gera um WARNING por carga, só com arquivo/coluna/linhas. `load_profile` (cache por assinatura de arquivos), `profile_text` (texto pro prompt),
   `salary_expectations()` (lê `SALARY_EXPECTATION_CLT/PJ` do ambiente a cada chamada — **nunca gravado
   em `data/` nem em log**), `parse_money`, `format_brl`.
 - `resume.py` — gera o `.docx` por vaga em `data/linkedin/resumes/<id>/` (python-docx; escrita atômica).
   Fatos vêm só do perfil. `validate_tailoring` descarta habilidade fora do perfil, cargo com índice
   inexistente e bullet com número que não existe na descrição original daquele cargo; resumo/headline
   com número fora do perfil volta ao original. IA falhou → currículo sem personalização, sinalizado
-  (`warnings`). `detect_job_language` (pt/en por palavras comuns; ambíguo = pt).
+  (`warnings`). `detect_job_language` (pt/en por palavras comuns; ambíguo = pt). Datas "Mês AAAA" do export saem no
+  idioma do currículo (`format_date`/`date_range`: `jan 2022 – atual`/`Jan 2022 – Present`; só o ano e o que não
+  der pra interpretar passam como estão).
 - `filter.py` — `is_match(job, filters, now)` → `(bool, motivo)`: idade máxima, `require_all`,
   `require_any`, `exclude_keywords`, `exclude_companies`, `countries` (último trecho de `location` com aliases brasil/usa/eua; só país conhecido
   identifica, o resto passa; remota não é exceção), `remote_only` (+ `accept_unknown_workplace`),

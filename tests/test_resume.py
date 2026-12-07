@@ -1,3 +1,4 @@
+import pytest
 from docx import Document
 
 from bot import resume
@@ -105,3 +106,34 @@ def test_resume_filename_is_safe(tmp_path, monkeypatch):
 def test_language_heuristic_uses_title_when_description_missing():
     assert resume.detect_job_language({"title": "Senior Backend Developer"}) == "en"
     assert resume.detect_job_language({"title": "Desenvolvedor de software"}) == "pt"
+
+
+def _position_lines(tmp_path, monkeypatch, language, positions):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *a: {"language": language, "headline": "x", "summary": "y", "skills": [], "positions": []})
+    profile = {"name": "Ada", "positions": [{"title": "T", "company": "C", **p} for p in positions], "skills": [], "contact": {}}
+    result = resume.build_resume({"id": "li-d", "company": "Acme"}, profile, {})
+    return [p.text for p in Document(result["path"]).paragraphs]
+
+
+@pytest.mark.parametrize("language,start,end,location,expected", [
+    ("pt", "Dec 2023", "", "Campinas, SP", "dez 2023 – atual | Campinas, SP"),
+    ("en", "Dec 2023", "", "", "Dec 2023 – Present"),
+    ("pt", "Jun 2022", "Dec 2023", "", "jun 2022 – dez 2023"),
+    ("en", "Jun 2022", "Dec 2023", "Remote", "Jun 2022 – Dec 2023 | Remote"),
+    ("pt", "2017", "2019", "", "2017 – 2019"),
+    ("pt", "Primavera 2020", "Sometime", "", "Primavera 2020 – Sometime"),
+    ("pt", "", "", "Campinas, SP", "Campinas, SP"),
+])
+def test_position_date_line(tmp_path, monkeypatch, language, start, end, location, expected):
+    lines = _position_lines(tmp_path, monkeypatch, language, [{"start": start, "end": end, "location": location}])
+    assert expected in lines
+    assert "Dec 2023 |" not in lines
+
+
+def test_education_dates_are_localized(tmp_path, monkeypatch):
+    monkeypatch.setattr(resume, "RESUMES_DIR", str(tmp_path))
+    monkeypatch.setattr(resume.ai_writer, "tailor_resume", lambda *a: {"language": "pt", "headline": "x", "summary": "y", "skills": [], "positions": []})
+    profile = {"name": "Ada", "positions": [], "skills": [], "contact": {}, "education": [{"school": "USP", "start": "Feb 2010", "end": "Dec 2014", "degree": "BSc", "notes": ""}]}
+    text = "\n".join(p.text for p in Document(resume.build_resume({"id": "li-e", "company": "A"}, profile, {})["path"]).paragraphs)
+    assert "USP" in text and "fev 2010 – dez 2014" in text and "BSc" in text
