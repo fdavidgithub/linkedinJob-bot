@@ -102,6 +102,25 @@ def test_parts_without_text_count_as_empty(api):
     assert ai_writer._generate_with_openrouter('p', 'm') == 'ab'
 
 
+def test_non_string_text_part_does_not_raise(api):
+    api[1].append(ok([{'type': 'text', 'text': 5}, {'type': 'text', 'text': 'a'}, {'type': 'text', 'text': None}, 'x']))
+    assert ai_writer._generate_with_openrouter('p', 'm') == 'a'
+
+
+@pytest.mark.parametrize('content', [[{'type': 'text', 'text': 5}], [{'type': 'text', 'text': ['a']}, 'x'], [{'type': 'image'}], []])
+def test_no_string_text_part_is_unexpected_format(api, content):
+    api[1].append(ok(content))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert len(api[0]) == 1
+
+
+@pytest.mark.parametrize('payload', [[], ['a'], 'text', None])
+def test_non_dict_json_body_returns_none_without_retry(api, payload):
+    api[1].append(Response(200, payload))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert len(api[0]) == 1
+
+
 def test_missing_key(api, monkeypatch):
     monkeypatch.delenv('PROVIDER_API_KEY')
     assert ai_writer._generate_with_openrouter('p', 'm') is None

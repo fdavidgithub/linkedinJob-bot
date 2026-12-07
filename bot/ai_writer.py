@@ -129,10 +129,12 @@ def _openrouter_content(data) -> str | None:
     message = choices[0].get("message")
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
-        return "".join(
-            (part.get("text") or "") if isinstance(part, dict) and part.get("type") == "text" else ""
+        texts = [
+            part["text"]
             for part in content
-        ).strip()
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
+        ]
+        return "".join(texts).strip() if texts else None
     if isinstance(content, str):
         return content.strip()
     return None
