@@ -129,7 +129,9 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
     sem descrição, só se `detect_easy_apply`; bloqueio (403/429/"blocked") interrompe a busca da fonte na hora,
     sem espera; erro comum tenta até 3 vezes (15 s/30 s, teto de 60 s de espera por busca); `SearchResult.blocked`),
     `normalize_row(row, now, id_prefix)` (DataFrame → dict sem tipos do pandas; `is_remote` verdadeiro → `remote`,
-    senão `detect_workplace`; `salary_estimated` = `salary_source == "estimated"`), `detect_workplace` (remote/hybrid
+    senão `detect_workplace`; `salary_estimated` = `salary_source == "estimated"`; em busca brasileira — `country` brazil ou
+    local `Brasil`/`Brazil` — `fix_brazilian_location` troca "Cidade, UF, USA" por "..., Brazil", pois o JobSpy lê todo "XX"
+    como estado americano), `detect_workplace` (remote/hybrid
     pt+en; nunca infere presencial), `normalize_url`, `fetch_application_url` (lê o `code#applyUrl` da página
     pública da vaga; link do próprio LinkedIn é recusado), `_public_host`.
   - `store.py` — `JobStore(name)`: `data/<name>_jobs.json` (registro por vaga, escrita atômica + `RLock`) e

@@ -71,6 +71,10 @@ a busca é feita e como a candidatura é feita.
   - Só a Gupy informa a modalidade **presencial** (`onsite`) e o regime CLT/PJ (pelo tipo da vaga).
   - Se a página mudar de formato, o erro é registrado e aparece no log (que vai para o Telegram).
 
+**Local:** o JobSpy lê qualquer "Cidade, UF" como estado americano ("Campinas, SP, USA"). Em busca
+brasileira (`search.country: brazil` ou local `Brasil`), o bot troca para "Campinas, SP, Brazil" quando a sigla é
+de um estado brasileiro; "New York, NY, USA" não muda.
+
 **Modalidade:** `remote` vem do JobSpy (`is_remote`) ou do texto da vaga; `hybrid` só pelo texto.
 Em `filters.workplace_types`, vaga com modalidade desconhecida passa se `accept_unknown_workplace`
 for `true`. Os filtros são os mesmos para todas as fontes.

@@ -201,3 +201,32 @@ def test_public_host_checks_resolution(monkeypatch):
         raise OSError("nxdomain")
     monkeypatch.setattr(client, "_resolve_addresses", fail)
     assert not client._public_host("gone.example.com")
+
+
+def _row(location):
+    return {"id": "li-9", "title": "Dev", "job_url": "https://example.com/9", "location": location}
+
+
+@pytest.mark.parametrize("location,brazil,expected", [
+    ("Campinas, SP, USA", True, "Campinas, SP, Brazil"),
+    ("Salvador, BA, USA", True, "Salvador, BA, Brazil"),
+    ("New York, NY, USA", True, "New York, NY, USA"),
+    ("Campinas, SP, USA", False, "Campinas, SP, USA"),
+    ("Campinas, SP, Brazil", True, "Campinas, SP, Brazil"),
+])
+def test_brazilian_state_codes_are_not_read_as_usa(location, brazil, expected):
+    job = client.normalize_row(_row(location), datetime.now(timezone.utc), brazil_search=brazil)
+    assert job["location"] == expected
+
+
+def test_search_detects_brazilian_search_from_country_or_location():
+    seen = []
+    def scrape(**kwargs):
+        return pd.DataFrame([_row("Campinas, SP, USA")])
+    for settings, expected in (
+        (client.SearchSettings(("dev",), ("Brasil",), detect_easy_apply=False), "Campinas, SP, Brazil"),
+        (client.SearchSettings(("dev",), ("Paris",), detect_easy_apply=False, country="brazil"), "Campinas, SP, Brazil"),
+        (client.SearchSettings(("dev",), ("Texas",), detect_easy_apply=False), "Campinas, SP, USA"),
+    ):
+        seen.append(client.search(settings, scrape=scrape).jobs[0]["location"])
+        assert seen[-1] == expected
