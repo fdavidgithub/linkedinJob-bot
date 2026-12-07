@@ -58,6 +58,7 @@ linkedin:
   max_per_cycle: 10
   application:
     auto_apply: false
+    max_auto_per_day: 1  # limite diário de candidaturas automáticas (fuso America/Sao_Paulo); 0 pausa
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 
@@ -97,6 +98,7 @@ indeed:
   max_per_cycle: 10
   application:
     auto_apply: false
+    max_auto_per_day: 1  # limite diário de candidaturas automáticas (fuso America/Sao_Paulo); 0 pausa
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 
@@ -139,7 +141,7 @@ glassdoor:
     apply_by_email: false
     email_texto: "Olá, envio meu currículo em anexo para consideração."
 
-# Busca pública na Gupy; candidaturas são sempre manuais.
+# Busca pública na Gupy.
 gupy:
   enabled: false
   search:
@@ -167,6 +169,11 @@ gupy:
     enabled: true
     min_score: 60
   max_per_cycle: 10
+
+  application:
+    # Importe a sessão com python bot/import_cookies.py --site gupy.
+    auto_apply: false
+    max_auto_per_day: 1
 
 resume:
   tailor: true

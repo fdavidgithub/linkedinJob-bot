@@ -27,11 +27,12 @@ migrações, esquema formal nem conexão externa. Os arquivos ficam fora do git 
 | `data/<fonte>_jobs.json` (`linkedin`, `indeed`, `glassdoor`, `gupy`) | `bot/sources/jobboard/store.py` (`JobStore(name)`) | objeto por `id` da vaga | `id`, `title`, `company`, `url`, `normalized_url`, `fingerprint`, `status`, `detail`, `created_at`, `updated_at` e campos extras (ex: `evaluation`) |
 | `data/<fonte>_state.json` | `bot/sources/jobboard/store.py` | objeto | `last_search` (ISO), `blocked_streak` (bloqueios seguidos, para o backoff) |
 | `data/linkedin_answers.json` | `bot/sources/jobboard/answers.py` | objeto por rótulo normalizado | `label`, `answer`, `updated_at`: respostas reaproveitadas em formulários, **compartilhadas** por todas as fontes (nome mantido) |
-| `data/<fonte>_apply.json` | `bot/sources/jobboard/answers.py` (`ApplyQueue`) | objeto por `job id` | Fila e estado da candidatura automática: `status`, `rounds`, `resume_path`, `application_url`, `questions`, `job` |
+| `data/<fonte>_apply.json` | `bot/sources/jobboard/answers.py` (`ApplyQueue`) | objeto por `job id` | Fila e estado da candidatura automática: `status`, `rounds`, `resume_path`, `application_url`, `questions`, `job`, `submitted_at` (ISO, gravado antes do clique; conta o limite diário), `limit_notified` (aviso de limite já enviado) e `cover_letter` (Gupy: texto gerado uma vez; `null` se não saiu) |
 | `data/dry_run_seen.json` | `bot/dry_run.py` | lista de ids | Vagas já vistas pela simulação. Separado do registro real |
 | `data/linkedin_export/` (ou `.zip`) | entrada do usuário | CSV do export do LinkedIn | `Profile.csv`, `Positions.csv` e demais; só leitura |
 | `data/linkedin/resumes/<id>/*.docx` | `bot/resume.py` | `.docx` | Currículo gerado por vaga. Metadados (`tailored`, `warnings`, `language`) ficam em `core_properties.comments` como JSON |
 | `data/linkedin_auth_state.json` | `bot/import_cookies.py` | `storage_state` do Playwright | Cookies de sessão do LinkedIn. **Sensível**: nunca commitar nem logar |
+| `data/gupy_auth_state.json` | `bot/import_cookies.py --site gupy` (caminho em `GUPY_AUTH_PATH`, `bot/sources/gupy/paths.py`) | `storage_state` do Playwright | Cookies de sessão da Gupy. **Sensível**: nunca commitar nem logar |
 | `logs/bot.log` | `bot/logger_setup.py` | texto rotativo | Log de execução (fora de `data/`). Tokens do Telegram são redigidos |
 
 ---

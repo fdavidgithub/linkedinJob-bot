@@ -55,7 +55,7 @@ def test_gupy_manual_delivery_snapshot(monkeypatch, tmp_path, telegram, snapshot
     from bot import profile, resume
     from bot.sources.gupy.source import GupySource
     source = GupySource()
-    source.is_enabled({"gupy": {"enabled": True, "application": {"auto_apply": True}}})
+    source.is_enabled({"gupy": {"enabled": True, "application": {"auto_apply": False}}})
     path = tmp_path / "resume.docx"
     path.write_bytes(b"resume")
     monkeypatch.setattr(profile, "load_profile", lambda config: {})

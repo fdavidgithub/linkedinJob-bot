@@ -6,6 +6,34 @@ from bot.telegram_api import esc, truncate_escaped
 TAG = "<b>[LinkedIn]</b>"
 
 
+def daily_limit_text(job, limit, tag=TAG):
+    title = esc(job.get("title") or job.get("id") or "")
+    return f"{tag} ⏳ Limite diário de candidaturas automáticas atingido ({limit}/dia). {title} fica na fila e é enviada amanhã."
+
+
+def simulation_text(job, item, outcome, tag=TAG, hint=''):
+    from bot.sources.linkedin.apply_form import classify_field
+    lines = [f"[DRY RUN] {tag} Simulação de candidatura: {esc(job.get('title') or '')}"]
+    if hint:
+        lines.append(hint)
+    if item.get('cover_letter'):
+        lines.append('Texto de apresentação: ' + esc(item['cover_letter'][:1500]))
+    for field in outcome.filled:
+        if field.get('label') == 'Texto de apresentação':
+            continue
+        value = 'pretensão configurada' if classify_field(field) == 'salary_expectation' else field.get('value', '')
+        lines.append(f"{esc(field.get('label') or '')}: {esc(value)}")
+    for question in outcome.questions:
+        lines.append(f"{esc(question.get('label') or '')}: (seria perguntado no Telegram)")
+    if outcome.status == 'blocked':
+        lines.append(esc(outcome.detail))
+    return '\n'.join(lines)
+
+
+def simulation_skipped_text(reason, tag=TAG):
+    return f"[DRY RUN] {tag} Candidatura não simulada: {esc(reason or 'sem canal automático para esta vaga')}"
+
+
 def published_ago(published_at, today):
     try:
         days = max(0, (today - date.fromisoformat(published_at)).days)
@@ -138,13 +166,36 @@ class JobBoardViews:
     approval_keyboard = staticmethod(approval_keyboard)
     uses_buttons = staticmethod(uses_buttons)
 
-    def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False, detects_easy_apply=True, blocked_hint=DEFAULT_BLOCKED_HINT):
+    def daily_limit_text(self, job, limit):
+        return daily_limit_text(job, limit, self.TAG)
+
+    def simulation_text(self, job, item, outcome):
+        return simulation_text(job, item, outcome, self.TAG, self.simulation_hint)
+
+    def simulation_skipped_text(self, reason):
+        return simulation_skipped_text(reason, self.TAG)
+
+    def gupy_success_text(self, item):
+        job = item.get('job') or {}
+        text = f"{self.TAG} ✅ Candidatura enviada: {esc(job.get('title') or '')} — {esc(job.get('company') or '')}"
+        steps = [esc(step.get('name') or '') for step in job.get('gupy_steps') or [] if step.get('category') not in ('registration', 'hiring')]
+        if steps:
+            text += '\nPróximas etapas: ' + ', '.join(steps)
+        if item.get('cover_letter') is None:
+            text += '\nEnviada sem texto de apresentação gerado'
+        return text
+
+    def gupy_session_text(self):
+        return f'{self.TAG} 🔑 Sessão da Gupy expirada. Reimporte os cookies (python bot/import_cookies.py --site gupy). Vaga enviada pro manual.'
+
+    def __init__(self, tag, source_name, callback_prefix, show_regime_expectation=False, detects_easy_apply=True, blocked_hint=DEFAULT_BLOCKED_HINT, simulation_hint=''):
         self.TAG = tag
         self.source_name = source_name
         self.callback_prefix = callback_prefix
         self.show_regime_expectation = show_regime_expectation
         self.detects_easy_apply = detects_easy_apply
         self.blocked_hint = blocked_hint
+        self.simulation_hint = simulation_hint
 
     def approval_text(self, job, evaluation, simulated=False):
         return approval_text(job, evaluation, simulated, self.TAG, self.source_name, self.show_regime_expectation, self.detects_easy_apply)

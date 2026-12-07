@@ -145,10 +145,12 @@ def isolated(monkeypatch, tmp_path, telegram):
 
 
 def _data_paths():
+    from bot.sources.gupy import client as gupy_client
     gupy = registry.source_of({"source": "gupy"})
     glassdoor = registry.source_of({"source": "glassdoor"})
     indeed = registry.source_of({"source": "indeed"})
-    return [(gupy.store, "DATA_PATH", "gupy_jobs.json"),
+    return [(gupy_client, "GUPY_AUTH_PATH", "gupy_auth_state.json"),
+            (gupy.store, "DATA_PATH", "gupy_jobs.json"),
             (gupy.store, "STATE_PATH", "gupy_state.json"),
             (gupy.answers, "APPLY_PATH", "gupy_apply.json"),
             (glassdoor.store, "DATA_PATH", "glassdoor_jobs.json"),

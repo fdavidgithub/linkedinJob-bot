@@ -141,10 +141,21 @@ JS_EXTRACT = r"""() => {
 SUCCESS_PATTERNS = ("thank you", "application received", "application submitted", "obrigado", "obrigada", "candidatura enviada", "candidatura recebida")
 
 
+CAPTCHA_SELECTORS = ('iframe[src*="recaptcha"]', 'iframe[src*="hcaptcha"]', 'iframe[src*="turnstile"]', 'iframe[src*="challenges.cloudflare.com"]', '.g-recaptcha', '.h-captcha', '.cf-turnstile')
+PASSWORD_SELECTOR = 'input[type="password"]:visible'
+
+
+def has_captcha(page):
+    return any(page.locator(selector).count() for selector in CAPTCHA_SELECTORS)
+
+
+def has_password_field(page):
+    return bool(page.locator(PASSWORD_SELECTOR).count())
+
+
 def detect_blockers(page):
-    for selector in ('iframe[src*="recaptcha"]', 'iframe[src*="hcaptcha"]', 'iframe[src*="turnstile"]', 'iframe[src*="challenges.cloudflare.com"]', '.g-recaptcha', '.h-captcha', '.cf-turnstile', 'input[type="password"]:visible'):
-        if page.locator(selector).count():
-            return "CAPTCHA or login required"
+    if has_captcha(page) or has_password_field(page):
+        return "CAPTCHA or login required"
     return None
 
 
@@ -211,6 +222,7 @@ class Outcome:
     status: str
     detail: str = ""
     questions: list[dict] = field(default_factory=list)
+    filled: list[dict] = field(default_factory=list)
 
 
 def run_application(browser, url, resume_path, facts, answers, dry_run=False, job=None, salaries=None, on_submit=None):

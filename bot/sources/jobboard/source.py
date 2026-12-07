@@ -1,5 +1,6 @@
 """LinkedIn job source."""
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from bot.logger_setup import get_logger
 from bot import ai_writer, email_sender, filter as job_filter, profile, resume, telegram_api
@@ -8,6 +9,10 @@ from bot.sources.linkedin import answers, apply_form, client, store, views
 from bot.sources.jobboard.store import cross_source_duplicate_reason, fingerprint, load_cross_source_index
 
 log = get_logger(__name__)
+
+
+def _now():
+    return datetime.now(timezone.utc)
 
 
 class JobBoardSource(JobSource):
@@ -23,6 +28,7 @@ class JobBoardSource(JobSource):
     views = views
     require_message_id = True
     supports_dry_run = True
+    auto_channel = "external_form"
 
     def __init__(self):
         self._config = {}
@@ -48,6 +54,9 @@ class JobBoardSource(JobSource):
     def start(self, browser):
         self._browser = browser
         try:
+            limit = ((self._config.get(self.section) or {}).get("application") or {}).get("max_auto_per_day", 1)
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+                raise self.client.ConfigError("invalid max_auto_per_day")
             self.client.build_settings(self._config)
             profile.load_profile(self._config)
             import os
@@ -92,6 +101,14 @@ class JobBoardSource(JobSource):
                 break
         return queued
 
+    def _evaluate(self, job, person, config, evaluation_config):
+        if not evaluation_config.get("enabled", True):
+            return None
+        log.info("%s evaluating job %s with AI", self.display_name, job["id"])
+        evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config)
+        log.info("%s job %s evaluated: score=%s", self.display_name, job["id"], evaluation["score"] if evaluation else "unavailable")
+        return evaluation
+
     def run_cycle(self, config):
         self._config = config
         settings = self.client.build_settings(config)
@@ -133,7 +150,7 @@ class JobBoardSource(JobSource):
                 continue
             if counts["queued"] >= section.get("max_per_cycle", 10):
                 continue  # checked before the AI call; the job is not recorded and returns next search
-            evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
+            evaluation = self._evaluate(job, person, config, evaluation_config)
             if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
                 self.store.register(job, "low_score", extra={"evaluation": evaluation})
                 counts["low_score"] += 1
@@ -162,6 +179,8 @@ class JobBoardSource(JobSource):
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
+        application_simulated = False
+        skip_noted = False
         cross_index = load_cross_source_index(settings.dedupe_republished_days, self.name)
         from bot.sources.registry import ALL_SOURCES
         multi_source = sum(isinstance(source, JobBoardSource) and bool((config.get(source.section) or {}).get("enabled")) for source in ALL_SOURCES) > 1
@@ -198,12 +217,29 @@ class JobBoardSource(JobSource):
             if not matched:
                 counts["filtered"] += 1
                 continue
-            evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
+            evaluation = self._evaluate(job, person, config, evaluation_config)
             if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
                 counts["low_score"] += 1
                 continue
             telegram_api.send_message("[DRY RUN] " + self.views.approval_text(job, evaluation, simulated=True))
             counts["sent"] += 1
+            if self._browser is not None and self._auto_apply_enabled and not application_simulated:
+                self._application_error = None
+                channel = self.application_channel(job, config)
+                log.info("%s simulating application for job %s channel=%s", self.display_name, job["id"], channel)
+                if channel != self.auto_channel:
+                    if not skip_noted:
+                        telegram_api.send_message(self.views.simulation_skipped_text(self._application_error))
+                        skip_noted = True
+                else:
+                    contact = person.get('contact') or {}
+                    names = (person.get('name') or '').split()
+                    current = (person.get('positions') or [{}])[0]
+                    facts = {'full_name': person.get('name'), 'first_name': names[0] if names else '', 'last_name': ' '.join(names[1:]), 'email': contact.get('email'), 'phone': contact.get('phone'), 'linkedin': contact.get('linkedin'), 'city': contact.get('city'), 'website': contact.get('website'), 'current_title': current.get('title'), 'current_company': current.get('company')}
+                    item = {'job': job, 'application_url': job.get('application_url'), 'resume_path': ''}
+                    outcome = self.run_auto_application(item, facts, self.answers.get_answers(), lambda: None, dry_run=True)
+                    telegram_api.send_message(self.views.simulation_text(job, item, outcome))
+                    application_simulated = True
             if with_resume and not resume_sent:
                 result_resume = resume.build_resume(job, person, config, tailor=(config.get("resume") or {}).get("tailor", True))
                 with open(result_resume["path"], "rb") as stream:
@@ -227,7 +263,7 @@ class JobBoardSource(JobSource):
             channel = self.application_channel(job, self._config)
             application_url, error = job.get("application_url"), self._application_error
             app_config = ((self._config.get(self.section) or {}).get("application") or {})
-            if channel == "external_form" and app_config.get("auto_apply"):
+            if channel == self.auto_channel and app_config.get("auto_apply"):
                 proposal["channel"] = "queued"
                 self.answers.set_item(job["id"], {"status": "queued", "rounds": 0, "resume_path": result["path"], "application_url": application_url, "questions": [], "job": job})
                 self.store.update_status(job["id"], "applying")
@@ -274,13 +310,29 @@ class JobBoardSource(JobSource):
     def _mark_submitting(self, job_id, item):
         def mark():
             item["status"] = "submitting"
+            item["submitted_at"] = _now().isoformat()
             self.answers.set_item(job_id, item)
         return mark
+
+    def run_auto_application(self, item, facts, answers, on_submit, dry_run=False):
+        return apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers, dry_run=dry_run, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=on_submit)
+
+    def success_text(self, item):
+        return f"{self.views.TAG} ✅ Candidatura enviada"
 
     def tick(self, config):
         if self._browser is None:
             return
-        for job_id, item in self.answers.get_queue().items():
+        queue = self.answers.get_queue()
+        limit = ((config.get(self.section) or {}).get("application") or {}).get("max_auto_per_day", 1)
+        today = _now().astimezone(ZoneInfo("America/Sao_Paulo")).date()
+        def submitted_today(entry):
+            try:
+                return datetime.fromisoformat(entry["submitted_at"]).astimezone(ZoneInfo("America/Sao_Paulo")).date() == today
+            except (KeyError, ValueError, TypeError):
+                return False
+        count = sum(submitted_today(entry) for entry in queue.values())
+        for job_id, item in queue.items():
             if item.get("status") == "submitting":
                 # The process died after the submit click was about to happen: unknown result.
                 item["status"] = "submitted_unconfirmed"
@@ -297,6 +349,12 @@ class JobBoardSource(JobSource):
                 continue
             if item.get("status") not in ("queued", "ready"):
                 continue
+            if count >= limit:
+                if not item.get("limit_notified"):
+                    telegram_api.send_message(self.views.daily_limit_text(item.get("job") or {"id": job_id}, limit))
+                    item["limit_notified"] = True
+                    self.answers.set_item(job_id, item)
+                continue
             person = profile.load_profile(config)
             contact = person.get("contact") or {}
             names = (person.get("name") or "").split()
@@ -304,15 +362,15 @@ class JobBoardSource(JobSource):
             facts = {"full_name": person.get("name"), "first_name": names[0] if names else "", "last_name": " ".join(names[1:]), "email": contact.get("email"), "phone": contact.get("phone"), "linkedin": contact.get("linkedin"), "city": contact.get("city"), "website": contact.get("website"), "current_title": current.get("title"), "current_company": current.get("company")}
             item["status"] = "processing"
             self.answers.set_item(job_id, item)
-            outcome = apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, {**self.answers.get_answers(), **self._salary_answers.get(job_id, {})}, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=self._mark_submitting(job_id, item))
+            outcome = self.run_auto_application(item, facts, {**self.answers.get_answers(), **self._salary_answers.get(job_id, {})}, self._mark_submitting(job_id, item))
             if outcome.status != "needs_answers" and outcome.status != "failed":
                 self._salary_answers.pop(job_id, None)  # finished; "failed" stays retryable with its answers
             if outcome.status in ("applied", "submitted_unconfirmed"):
                 item["status"] = outcome.status
                 self.answers.set_item(job_id, item)
                 self.store.update_status(job_id, outcome.status)
-                text = "✅ Candidatura enviada" if outcome.status == "applied" else "⚠️ Envio sem confirmação; confira no site."
-                telegram_api.send_message(f"{self.views.TAG} {text}")
+                text = self.success_text(item) if outcome.status == "applied" else f"{self.views.TAG} ⚠️ Envio sem confirmação; confira no site."
+                telegram_api.send_message(text)
             elif outcome.status == "needs_answers":
                 item["rounds"] = item.get("rounds", 0) + 1
                 if item["rounds"] > 3:

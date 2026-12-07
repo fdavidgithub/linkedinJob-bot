@@ -49,7 +49,7 @@ a busca é feita e como a candidatura é feita.
 | LinkedIn | JobSpy (`site_name=linkedin`) | `linkedin` | `[LinkedIn]` | Pela [tabela de candidatura](#fluxo-de-candidatura) |
 | Indeed | JobSpy (`site_name=indeed`, `country_indeed`) | `indeed` | `[Indeed]` | Link externo: mesmo fluxo do LinkedIn. "Candidatura simplificada" (sem link externo): manual |
 | Glassdoor | JobSpy (`site_name=glassdoor`, `country_indeed`) | `glassdoor` | `[Glassdoor]` | Sempre manual |
-| Gupy | Página pública de busca `portal.gupy.io/job-search` (sem JobSpy e sem login) | `gupy` | `[Gupy]` | Sempre manual |
+| Gupy | Página pública de busca `portal.gupy.io/job-search` (sem JobSpy e sem login) | `gupy` | `[Gupy]` | Automático com sessão importada; senão manual |
 
 - **Indeed:** o link externo vem direto da busca (só quando não é do próprio Indeed); o bot não
   lê a página da vaga, como faz no LinkedIn. Com `apply_by_email: true` e e-mail na vaga, a
@@ -133,8 +133,9 @@ conforme o canal da vaga.
 ## Fluxo de candidatura
 
 Depois do "✅ Tenho interesse", o canal depende da fonte e da vaga. A tabela abaixo é a do LinkedIn;
-o Indeed segue a mesma tabela (a linha "Candidatura simplificada" é o Indeed Apply). Glassdoor e Gupy
-são sempre manuais (ver [Fontes de vagas](#fontes-de-vagas)).
+o Indeed segue a mesma tabela (a linha "Candidatura simplificada" é o Indeed Apply). Glassdoor é sempre
+manual. A Gupy tem candidatura automática com a sessão importada, ver [Candidatura na Gupy](#candidatura-na-gupy);
+sem sessão, é manual (ver [Fontes de vagas](#fontes-de-vagas)).
 
 | Situação da vaga (LinkedIn) | Canal | O que acontece |
 | --------------------------- | ----- | -------------- |
@@ -159,6 +160,55 @@ No **formulário automático**:
   fluxo manual, para não candidatar duas vezes). Erro de validação → falha com
   "🔄 Tentar de novo", que refaz a candidatura automática. Se o currículo manual também não
   puder ser entregue no Telegram, a vaga fica em falha com "🔄 Tentar de novo" (reenvia o pacote).
+
+### Candidatura na Gupy
+
+Com `gupy.application.auto_apply: true` e a sessão importada (ver “Sessão da Gupy” em [Uso](#uso)),
+o clique em "✅ Tenho interesse" já candidata a vaga na Gupy. Sem sessão, a vaga cai no fluxo manual
+com o motivo.
+
+- **Sem confirmação extra:** o ✅ é a única confirmação. O texto de apresentação e as respostas não
+  passam por revisão no Telegram.
+- **Texto de apresentação:** a IA escreve, no idioma da vaga, um texto de até 1500 caracteres, só com
+  fatos do perfil. Número que não está no perfil descarta o texto. Se a IA falhar duas vezes, a
+  candidatura segue sem texto gerado, e a mensagem de sucesso avisa isso.
+- **Perguntas da empresa**, nesta ordem: pretensão salarial (pelas regras de `SALARY_EXPECTATION_*`;
+  a IA nunca responde salário); resposta já salva; resposta da IA, quando o perfil der base; sem base,
+  a pergunta vai pro Telegram. A resposta digitada é salva em `data/linkedin_answers.json` e reaproveitada
+  em outras vagas. A resposta gerada pela IA não é salva, porque depende da vaga.
+- **Perguntas sensíveis** (regra de segurança acrescentada na revisão): a IA nunca responde perguntas
+  sobre deficiência/PcD, raça/cor/etnia, gênero/identidade/orientação, idade/data de nascimento, estado
+  civil/filhos, religião, antecedentes criminais, CPF/documentos, nem termos de declaração, veracidade ou
+  consentimento. Elas vão direto pro Telegram, e a sua resposta fica salva e é reaproveitada como as
+  demais. Elas também não usam dados do perfil automaticamente (nem CPF, telefone etc.): só vale a
+  resposta salva pelo usuário; sem ela, a obrigatória vai pro Telegram e a opcional fica em branco.
+  A lista de termos está em `bot/sources/gupy/texts.py` (`SENSITIVE_TERMS`).
+- **Perguntas não obrigatórias** não vão pra IA nem pro Telegram: só são preenchidas se já houver
+  resposta salva; senão ficam em branco.
+- **Opção da própria Gupy:** uma resposta que é exatamente uma das opções da pergunta não passa pela
+  regra de números do perfil. Texto livre continua passando.
+- **Limite diário:** `gupy.application.max_auto_per_day` (padrão 1, ver [Configuração](#configuração)).
+  Vaga aprovada acima do limite fica na fila; o bot avisa uma vez e envia no dia seguinte.
+- **Sessão expirada** (a Gupy leva para `/candidates/signin`, o login não conclui depois de ~15 s de
+  SSO, ou aparece campo de senha): a vaga vai pro manual com o motivo, e o bot avisa para reimportar os
+  cookies (no máximo uma vez por dia).
+- **CAPTCHA:** a vaga vai pro manual com o motivo "CAPTCHA na Gupy", sem o aviso de reimportar cookies
+  (a sessão está boa).
+- **Tela que não avança:** se depois de um clique a Gupy não muda de tela em ~15 s, a vaga vai pro manual
+  ("A Gupy não avançou de passo") em vez de repetir o passo. A IA das perguntas roda no máximo uma vez
+  por execução.
+- **Perguntas da empresa que não carregam:** se a tela "Perguntas criadas pela empresa" aparece sem
+  nenhum campo (nem habilitado nem desabilitado) por ~10 s, a vaga vai pro manual com o motivo "Perguntas
+  da empresa não carregaram na Gupy". O bot nunca clica em "Salvar e continuar" com o formulário vazio,
+  porque as respostas não podem ser editadas depois. Se todos os campos estiverem desabilitados (já
+  respondidos), ele salva e segue.
+- **Vaga encerrada** ou página da vaga indisponível: vai pro manual com o motivo.
+- **Rascunho:** abrir a candidatura na Gupy já cria um rascunho na sua conta, inclusive no dry run.
+- **Duplicidade:** a Gupy não mostra "já inscrito". Se você se candidatou a uma vaga por fora do bot, o
+  bot pode enviar a candidatura de novo. A proteção contra envio duplicado vale só para as candidaturas
+  feitas pelo bot.
+- **Etapas seguintes:** a mensagem de sucesso lista as próximas etapas da vaga (testes, entrevistas),
+  quando há. O bot não responde testes da Gupy nem as etapas depois do cadastro.
 
 ### Pretensão salarial
 
@@ -202,7 +252,8 @@ cp .env.example .env                 # preencha Telegram, IA, SMTP e pretensão 
 cp config.example.yaml config.yaml   # preencha a busca, os filtros e o caminho do export
 ```
 
-Só se você ligar `application.auto_apply` (formulário automático) é preciso o Chromium local:
+Só se você ligar `application.auto_apply` (formulário automático ou candidatura na Gupy) ou importar
+uma sessão com `import_cookies.py` é preciso o Chromium local:
 
 ```bash
 playwright install chromium
@@ -234,7 +285,13 @@ O `config.yaml` (fora do git) tem estas seções:
   - `evaluation`: `enabled` e `min_score`;
   - `max_per_cycle`: quantas vagas viram pedido de aprovação por varredura. As que passam do
     limite não são registradas, então aparecem de novo na próxima busca;
-  - `application`: `auto_apply`, `apply_by_email` e `email_texto`.
+  - `application`: `auto_apply`, `max_auto_per_day` (padrão 1), `apply_by_email` e `email_texto`.
+    `max_auto_per_day` limita as candidaturas automáticas por dia (dia no fuso `America/Sao_Paulo`; conta
+    só as que chegaram ao clique de envio). Vaga acima do limite fica na fila para o dia seguinte, com um
+    aviso no Telegram.
+    **Migração (1.4.0):** quem já usava `auto_apply` no LinkedIn ou no Indeed passa a ter, por padrão, o
+    limite de 1 candidatura automática por dia. Ajuste em `max_auto_per_day` (o `config.example.yaml`
+    já traz o valor explícito).
 - **`indeed`** e **`glassdoor`**: mesmo formato de `linkedin` (`search`, `monitoring`, `filters`,
   `evaluation`, `max_per_cycle`, `application`; veja `config.example.yaml`). `search.country`
   (default `brazil`) vai em `country_indeed`. No Glassdoor, `search.locations` é obrigatório e `search.easy_apply_only` e
@@ -242,7 +299,8 @@ O `config.yaml` (fora do git) tem estas seções:
   sempre manual). No Indeed, `application` funciona como no LinkedIn.
 - **`gupy`**: `search` (`keywords`, a lista de termos; `include_talent_pool`, default `false`),
   `monitoring`, `filters` (os mesmos do LinkedIn, mais `locations`), `evaluation` e
-  `max_per_cycle`. Não tem `application`: a candidatura é sempre manual.
+  `max_per_cycle` e `application`: `auto_apply` (padrão `false`; liga a [candidatura na Gupy](#candidatura-na-gupy))
+  e `max_auto_per_day` (padrão 1, o mesmo limite diário das outras fontes).
 - **`resume`**: `tailor` (liga/desliga a personalização por IA).
 - **`email_manual`**: `texto` (aceita `{recrutador}`, `{assunto}` e `{nome}`), `anexo` e `copia_para_mim`.
   Esta seção só vale para o e-mail manual; o e-mail de uma vaga leva o próprio currículo como anexo.
@@ -264,6 +322,7 @@ Cada fonte de vagas tem o seu registro, estado e fila:
 | `linkedin_answers.json` | Respostas reaproveitadas em formulários, **compartilhadas** por todas as fontes (nome mantido). |
 | `pending_approvals.json` | Decisões pendentes de todas as fontes. |
 | `dry_run_seen.json` | Vagas já vistas pela simulação, separadas do registro real. |
+| `gupy_auth_state.json` | Sessão da Gupy (cookies importados). Sensível: nunca commitar nem logar. |
 
 `*_jobs.json` guarda uma entrada por vaga (status, avaliação); `*_state.json` guarda a última busca
 e os bloqueios seguidos; `*_apply.json` guarda a fila das candidaturas automáticas.
@@ -274,10 +333,11 @@ e os bloqueios seguidos; `*_apply.json` guarda a fila das candidaturas automáti
 | -------- | --- |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Bot e chat do Telegram. |
 | `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | Chave do provedor de IA escolhido em `ai`. |
+| `AI_REQUEST_TIMEOUT_SECONDS` | Tempo máximo, em segundos, de cada chamada à IA (Gemini e Anthropic); inteiro maior que 0, default 60. Valor inválido usa o default e registra um aviso. No Gemini, estouro de tempo conta como erro transitório e entra no retry. |
 | `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD` | Envio de e-mail. |
 | `EMAIL_FROM`, `EMAIL_FROM_NAME` | Remetente do e-mail. `EMAIL_FROM_NAME` também preenche `{nome}` no texto do e-mail manual. |
 | `SALARY_EXPECTATION_CLT`, `SALARY_EXPECTATION_PJ` | Pretensão salarial mensal bruta (seção acima). |
-| `HEADLESS` | Default `true`. Só afeta o navegador, que só é aberto se `application.auto_apply` estiver ligado. |
+| `HEADLESS` | Default `true`. Usada pelo `main.py`; o navegador só é aberto se alguma fonte tiver `application.auto_apply` ligado. O `dry_run.py` não lê essa variável (use `--headless`). |
 | `CHECK_INTERVAL_MIN_SECONDS`, `CHECK_INTERVAL_MAX_SECONDS` | Intervalo sorteado entre varreduras (default 180 e 420). |
 | `APPROVAL_POLL_INTERVAL_SECONDS` | Cadência de checagem dos cliques no Telegram (default 20). |
 | `ACTIVITY_LOG_TELEGRAM` | `false` desliga o log de atividade no Telegram. |
@@ -291,7 +351,20 @@ e os bloqueios seguidos; `*_apply.json` guarda a fila das candidaturas automáti
 python bot/dry_run.py            # roda em loop, com o mesmo intervalo do bot
 python bot/dry_run.py --once     # uma única rodada e sai
 python bot/dry_run.py --no-resume  # não gera o currículo de exemplo
+python bot/dry_run.py --headless    # navegador sem janela (ver abaixo)
 ```
+
+**Navegador na simulação:** se alguma fonte ligada tiver `application.auto_apply`, o `dry_run.py`
+abre o Chromium **visível** (`--headless` força o modo sem janela). Em cada rodada e por fonte, a
+primeira vaga enviada ao Telegram com canal automático percorre o formulário inteiro **sem clicar em
+enviar**, e a simulação manda o texto de apresentação, as respostas e o que bloquearia a candidatura.
+Na Gupy, abrir a vaga cria um rascunho na sua conta, e as perguntas da empresa **não são salvas** no
+dry run: ele para antes de confirmá-las, porque essas respostas não podem ser editadas depois.
+Se todas as perguntas já estiverem respondidas (campos desabilitados), nada novo seria gravado, então
+ele segue até a personalização e para antes de "Finalizar candidatura".
+Quando a vaga não tem canal automático (sessão ausente, vaga encerrada, falha ao ler a página), a
+simulação manda uma linha `Candidatura não simulada: <motivo>` (uma vez por rodada e por fonte) em vez
+de pular em silêncio.
 
 **Real na simulação:** em cada fonte ligada, a busca, a normalização, a deduplicação (inclusive
 entre fontes), os filtros, a avaliação por IA e as mensagens no Telegram.
@@ -303,7 +376,7 @@ Telegram por essa fonte, em vez de ficar em silêncio. Os logs da simulação v�
 `logs/bot.log`.
 
 **Simulado:** as mensagens saem com o prefixo `[DRY RUN]` e **sem botões**. Nada é candidatado
-nem enviado por e-mail, e nada é gravado em `data/<fonte>_jobs.json` nem em
+nem enviado por e-mail (na Gupy, a única exceção é o rascunho descrito acima), e nada é gravado em `data/<fonte>_jobs.json` nem em
 `data/pending_approvals.json`. O que já foi visto fica em `data/dry_run_seen.json`, separado do
 registro real. Dois detalhes: a simulação não respeita `monitoring.interval_minutes` (usa só o
 intervalo de `CHECK_INTERVAL_*`), e gera no máximo um currículo `.docx` por fonte em cada rodada, em
@@ -373,6 +446,39 @@ Ou cole o export do Cookie-Editor direto em `data/linkedin_auth_state.json` e ro
 A busca é pública e **não usa essa sessão**, e o formulário automático roda sem cookies. O comando
 existe pra recursos futuros que precisem de login.
 
+### Sessão da Gupy
+
+A candidatura automática na Gupy usa a sua sessão, com cookies exportados. O bot nunca faz login com
+usuário e senha.
+
+1. Logado na Gupy, exporte os cookies de `gupy.io` com a extensão **Cookie-Editor** (formato JSON).
+2. Na raiz do projeto, rode:
+
+   ```bash
+   python bot/import_cookies.py --site gupy caminho/para/cookies_gupy.json
+   ```
+
+3. O comando grava `data/gupy_auth_state.json` e confere os cookies: precisa existir o
+   `candidate_secure_token` em `gupy.io` e não pode estar expirado. Essa conferência é só dos
+   cookies e **não confirma o login** no site. Se faltar o cookie, o arquivo é gravado mesmo
+   assim e o log mostra um aviso.
+4. Apague o arquivo exportado depois: ele contém a sua sessão.
+
+Para confirmar o login de verdade, passe a URL de uma vaga da Gupy:
+
+```bash
+python bot/import_cookies.py --site gupy --check-url https://empresa.gupy.io/job/<token> cookies_gupy.json
+```
+
+O comando abre a candidatura dessa vaga (`/candidates/jobs/<id>/apply`) com a sessão e só aceita se
+a Gupy levar para `/candidates/applications/` (o login passa por uns segundos de SSO). **Atenção:
+abrir a candidatura cria um rascunho na vaga.** Use uma vaga em que você já se candidatou, para não
+criar um rascunho novo.
+
+Também dá para colar o export do Cookie-Editor direto em `data/gupy_auth_state.json` e rodar
+`python bot/import_cookies.py --site gupy` sem argumento. Quando a sessão expirar, o bot avisa no
+Telegram e as vagas seguem para o fluxo manual até você reimportar.
+
 ## Testes
 
 ```bash
@@ -408,6 +514,8 @@ persistência e como adicionar uma fonte) estão em [`docs/guidelines/`](docs/gu
 - **Gupy**: não é API oficial. Só a primeira página de cada termo (até 12 vagas) e sem paginação.
   Bloqueio (403/429) para a busca da Gupy; outros erros de rede ou de formato ficam registrados e o
   ciclo segue.
+- **Candidatura na Gupy**: o fluxo foi mapeado com uma sessão real, mas ainda não foi validado
+  ponta a ponta pelo bot. Não há detecção de "já inscrito" (ver [Candidatura na Gupy](#candidatura-na-gupy)).
 - **Duplicidade entre fontes**: a comparação é por empresa+cargo. Vagas diferentes com o mesmo cargo
   na mesma empresa, dentro de `dedupe_republished_days`, podem ser descartadas como repetidas.
 - **Vaga já vista não é reavaliada.** Se o LinkedIn alterar o conteúdo de uma vaga depois que o bot
