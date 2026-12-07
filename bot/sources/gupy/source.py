@@ -65,7 +65,8 @@ class GupySource(JobBoardSource):
                 self.answers.set_item(job['id'], item)
         def answer_questions(questions):
             generated = ai_writer.answer_questions(job, profile_data, questions, self._config)
-            return {qid: texts.validate_answer(value, profile_data) for qid, value in generated.items()}
+            options = {question['qid']: question.get('options') or [] for question in questions}
+            return {qid: texts.validate_answer(value, profile_data, options.get(qid)) for qid, value in generated.items()}
         return apply.run_application(self._browser, item, facts, answers, answer_questions, profile.salary_expectations(), on_submit, dry_run=dry_run)
 
     def success_text(self, item):

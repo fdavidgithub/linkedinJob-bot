@@ -50,7 +50,7 @@ bot/
         ├── paths.py        #   GUPY_AUTH_PATH (módulo leve, usado também pelo import_cookies sem importar o cliente)
         ├── source.py       #   GupySource: descarta banco de talentos e prazo vencido; canal auto_form
         ├── apply.py        #   fluxo da candidatura no navegador (passos e perguntas da Gupy)
-        └── texts.py        #   valida o texto de apresentação e as respostas geradas pela IA
+        └── texts.py        #   valida o texto de apresentação e as respostas geradas pela IA; lista de perguntas sensíveis (nunca vão para a IA)
     └── email_manual/       # E-mail manual para recrutador (não varre nada; usa o mesmo portão)
         ├── source.py
         └── views.py

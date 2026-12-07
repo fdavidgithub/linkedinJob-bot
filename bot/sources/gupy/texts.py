@@ -1,5 +1,26 @@
 """Validate generated application text against the candidate profile."""
+import re
+
 from bot.resume import _NUMBERS
+from bot.sources.jobboard.answers import normalize_label
+
+# Questions the AI must never answer (review rule): disability, race, gender, age, family,
+# religion, criminal record, documents and declarations/consent. They go to Telegram.
+# Terms are normalized (no accents, casefolded) and match whole words.
+SENSITIVE_TERMS = (
+    "deficiencia", "deficiente", "pcd", "raca", "cor", "etnia", "etnico", "negro", "negra", "pardo", "parda", "indigena",
+    "amarelo", "genero", "identidade de genero", "transgenero", "orientacao sexual", "sexo", "lgbt", "lgbtqia",
+    "idade", "data de nascimento", "nascimento", "nasceu", "estado civil", "casado", "casada", "solteiro", "solteira",
+    "filho", "filhos", "dependentes", "religiao", "religioso", "antecedentes criminais", "criminal",
+    "cpf", "rg", "cnh", "documento", "documentos", "passaporte", "declaro", "declaracao", "veracidade",
+    "verdadeiras", "verdadeiro", "consentimento", "consinto", "consentir", "autorizo", "autorizacao", "concordo", "lgpd",
+    "termo de uso", "termos de uso", "ciente",
+)
+_SENSITIVE = re.compile(r"\b(?:" + "|".join(re.escape(term) for term in SENSITIVE_TERMS) + r")\b")
+
+
+def is_sensitive(label):
+    return bool(_SENSITIVE.search(normalize_label(label or "")))
 
 
 def validate_text(text, profile_text):
@@ -10,7 +31,9 @@ def validate_text(text, profile_text):
     return text
 
 
-def validate_answer(answer, profile_text):
+def validate_answer(answer, profile_text, options=None):
     if not isinstance(answer, str) or len(answer) > 1000:
         return None
+    if options and answer in options:
+        return answer  # the option comes from Gupy itself, not from the model
     return validate_text(answer, profile_text)

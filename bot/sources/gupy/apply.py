@@ -54,15 +54,20 @@ def _fill_questions(page, questions, facts, saved, ai, salaries, job):
     values = {}
     for question in questions:
         classification = apply_form.classify_field(question)
-        if classification == 'salary_expectation':
-            value = apply_form._salary_value(question, job, salaries) or saved.get(normalize_label(question['label']))
+        saved_value = saved.get(normalize_label(question['label']))
+        # Optional and sensitive questions never reach the AI; optional ones never reach Telegram.
+        restricted = not question.get('required') or texts.is_sensitive(question['label'])
+        if restricted:
+            value = saved_value
+        elif classification == 'salary_expectation':
+            value = apply_form._salary_value(question, job, salaries) or saved_value
         else:
-            value = saved.get(normalize_label(question['label'])) or facts.get(classification)
+            value = saved_value or facts.get(classification)
         if value and question.get('options') and value not in question['options']:
             value = None
         if value:
             values[question['qid']] = value
-        elif classification != 'salary_expectation':
+        elif not restricted and classification != 'salary_expectation':
             unknown.append(question)
     generated = ai(unknown) if unknown else {}
     for question in questions:

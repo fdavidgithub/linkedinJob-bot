@@ -176,6 +176,15 @@ com o motivo.
   a IA nunca responde salário); resposta já salva; resposta da IA, quando o perfil der base; sem base,
   a pergunta vai pro Telegram. A resposta digitada é salva em `data/linkedin_answers.json` e reaproveitada
   em outras vagas. A resposta gerada pela IA não é salva, porque depende da vaga.
+- **Perguntas sensíveis** (regra de segurança acrescentada na revisão): a IA nunca responde perguntas
+  sobre deficiência/PcD, raça/cor/etnia, gênero/identidade/orientação, idade/data de nascimento, estado
+  civil/filhos, religião, antecedentes criminais, CPF/documentos, nem termos de declaração, veracidade ou
+  consentimento. Elas vão direto pro Telegram, e a sua resposta fica salva e é reaproveitada como as
+  demais. A lista de termos está em `bot/sources/gupy/texts.py` (`SENSITIVE_TERMS`).
+- **Perguntas não obrigatórias** não vão pra IA nem pro Telegram: só são preenchidas se já houver
+  resposta salva; senão ficam em branco.
+- **Opção da própria Gupy:** uma resposta que é exatamente uma das opções da pergunta não passa pela
+  regra de números do perfil. Texto livre continua passando.
 - **Limite diário:** `gupy.application.max_auto_per_day` (padrão 1, ver [Configuração](#configuração)).
   Vaga aprovada acima do limite fica na fila; o bot avisa uma vez e envia no dia seguinte.
 - **Sessão expirada** (a Gupy leva para `/candidates/signin`, o login não conclui depois de ~15 s de

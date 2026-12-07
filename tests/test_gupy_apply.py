@@ -249,3 +249,42 @@ def test_missing_success_heading_is_unconfirmed():
     page = Page(['personalization', 'personalization'])
     result, submitted = run(page)
     assert result.status == 'submitted_unconfirmed' and submitted
+
+
+def _question(label, required=True, qid='q1', options=()):
+    return {'qid': qid, 'name': 'additional-question-textarea-1', 'label': label, 'type': 'text', 'required': required, 'options': list(options)}
+
+
+def test_optional_question_is_not_sent_to_ai_nor_telegram():
+    page = Page(['questions', 'personalize_modal'])
+    page.questions = [_question('Algo mais a dizer?', required=False)]
+    calls = []
+    result, _ = run(page, dry_run=True, ai=lambda questions: calls.append(questions) or {'q1': 'x'})
+    assert result.status == 'submitted_unconfirmed' and not result.questions
+    assert calls == [] and result.filled == []
+
+
+def test_optional_question_uses_saved_answer():
+    page = Page(['questions'])
+    page.questions = [_question('Algo mais a dizer?', required=False)]
+    result, _ = run(page, dry_run=True, answers={'algo mais a dizer': 'Nada'})
+    assert [entry['value'] for entry in result.filled] == ['Nada']
+
+
+def test_sensitive_question_goes_to_telegram_and_never_to_ai():
+    page = Page(['questions'])
+    page.questions = [_question('Você é pessoa com deficiência (PcD)?'), _question('Qual sua área?', qid='q2')]
+    calls = []
+    result, _ = run(page, ai=lambda questions: calls.append(questions) or {'q2': 'Dados'})
+    assert result.status == 'needs_answers'
+    assert [q['qid'] for q in result.questions] == ['q1']
+    assert [[q['qid'] for q in call] for call in calls] == [['q2']]
+
+
+def test_sensitive_question_reuses_saved_answer():
+    page = Page(['questions'])
+    page.questions = [_question('Qual a sua religião?')]
+    calls = []
+    result, _ = run(page, dry_run=True, answers={'qual a sua religiao': 'Prefiro não informar'}, ai=lambda questions: calls.append(questions) or {})
+    assert result.status == 'submitted_unconfirmed' and not result.questions
+    assert calls == [] and [entry['value'] for entry in result.filled] == ['Prefiro não informar']
