@@ -4,6 +4,10 @@ ai:
   model: gemini-3.6-flash
 
 # Exportação de dados do LinkedIn em pasta ou arquivo ZIP.
+# Como exportar: LinkedIn → Configurações e privacidade → Privacidade dos dados → Obter uma cópia
+# dos seus dados (https://www.linkedin.com/mypreferences/d/download-my-data). Escolha o arquivo
+# completo (ou ao menos Perfil e Cargos), baixe o .zip quando o LinkedIn avisar e coloque a pasta
+# extraída (ou o próprio .zip) no caminho de linkedin_export (relativo à raiz do projeto).
 profile:
   linkedin_url: ""
   linkedin_export: data/linkedin_export
