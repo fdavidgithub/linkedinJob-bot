@@ -130,3 +130,31 @@ def test_missing_key(api, monkeypatch):
 def test_evaluate_job_integration(api):
     api[1].append(ok('{"score":70,"summary":"ok","strengths":[],"gaps":[]}'))
     assert ai_writer.evaluate_job({}, 'profile', {'ai': {'provider': 'openrouter'}})['score'] == 70
+
+
+def test_effort_sent_as_reasoning(api):
+    api[1].append(ok('x'))
+    assert ai_writer._generate_with_openrouter('p', 'm', 's', 10, effort='medium') == 'x'
+    assert api[0][0][1]['json']['reasoning'] == {'effort': 'medium'}
+
+
+def test_truncated_response_logs_finish_reason(api, caplog):
+    payload = {'model': 'deepseek/x', 'usage': {'completion_tokens': 1200},
+               'choices': [{'finish_reason': 'length', 'message': {'content': '{"score": 9'}}]}
+    api[1].append(Response(200, payload))
+    assert ai_writer._generate_with_openrouter('p', 'm') == '{"score": 9'
+    assert 'truncated' in caplog.text and 'deepseek/x' in caplog.text and 'ai.effort' in caplog.text
+    assert 'unexpected format' not in caplog.text
+
+
+def test_truncated_empty_response_is_not_unexpected_format(api, caplog):
+    api[1].append(Response(200, {'choices': [{'finish_reason': 'length', 'message': {'content': None}}]}))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert 'truncated' in caplog.text and 'unexpected format' not in caplog.text
+
+
+def test_evaluate_job_sends_configured_effort(api):
+    api[1].append(ok('{"score":70,"summary":"ok","strengths":[],"gaps":[]}'))
+    config = {'ai': {'provider': 'openrouter', 'model': 'm', 'effort': 'none'}}
+    assert ai_writer.evaluate_job({}, 'profile', config)['score'] == 70
+    assert api[0][0][1]['json']['reasoning'] == {'effort': 'none'}

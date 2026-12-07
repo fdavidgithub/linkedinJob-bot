@@ -270,6 +270,14 @@ O `config.yaml` (fora do git) tem estas seções:
   `gemini-3.6-flash`, `claude-sonnet-5` ou `openrouter/auto`. No `openrouter`, `model` é o id do modelo
   no OpenRouter (ex.: `anthropic/claude-sonnet-5`, `google/gemini-3.6-flash`). Sem a seção `ai`, usa
   `proposal.ia_provider` / `proposal.ia_model` (compatibilidade); sem eles também, usa `gemini`.
+  `effort` (só no `openrouter`): quanto o modelo raciocina antes de responder, enviado como
+  `reasoning.effort` (`none`, `minimal`, `low`, `medium`, `high` ou `xhigh`; padrão `low`; valor
+  inválido usa `low` e registra um aviso). O raciocínio gasta o mesmo limite de tokens da resposta:
+  com esforço alto, o JSON da avaliação pode vir cortado, e o log mostra `OpenRouter response truncated`.
+  Nem todo modelo aceita todo valor: o `google/gemini-3.6-flash` recusa `none` (raciocínio obrigatório),
+  e o `openrouter/auto` pode cair num modelo que ignora o `effort`. Prefira um `model` fixo, como
+  `google/gemini-3.6-flash` com `low` ou `deepseek/deepseek-v4.1-flash` com `none`. Gemini e Anthropic
+  ignoram `effort`.
 - **`profile`**: `linkedin_export` (pasta ou `.zip`), `linkedin_url` e `contact`.
 - **`global_filters`**: `exclude_companies`, lista de empresas (ex.: recrutadoras e outsourcing)
   descartadas em todas as fontes de vagas, somada ao `filters.exclude_companies` de cada uma. O

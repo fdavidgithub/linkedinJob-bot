@@ -329,7 +329,29 @@ def test_api_key_precedence_and_legacy(monkeypatch, caplog, legacy, label):
     ({'ai': {'provider': 'openrouter'}}, 'openrouter', 'openrouter/auto'),
 ])
 def test_resolve_provider_defaults_and_models(config, name, model):
-    assert ai_writer.resolve_provider(config) == (ai_writer._PROVIDERS[name][0], model)
+    effort = 'low' if name == 'openrouter' else None
+    assert ai_writer.resolve_provider(config) == (ai_writer._PROVIDERS[name][0], model, effort)
+
+
+@pytest.mark.parametrize('effort,expected', [
+    (None, 'low'), ('', 'low'), ('none', 'none'), ('minimal', 'minimal'), ('low', 'low'),
+    ('medium', 'medium'), ('high', 'high'), ('xhigh', 'xhigh'), (' HIGH ', 'high'),
+])
+def test_resolve_provider_openrouter_effort(effort, expected):
+    config = {'ai': {'provider': 'openrouter', 'model': 'm', 'effort': effort}}
+    assert ai_writer.resolve_provider(config) == (ai_writer._PROVIDERS['openrouter'][0], 'm', expected)
+
+
+@pytest.mark.parametrize('effort', ['max', 3, ['low']])
+def test_resolve_provider_invalid_effort_warns_and_uses_low(effort, caplog):
+    config = {'ai': {'provider': 'openrouter', 'effort': effort}}
+    assert ai_writer.resolve_provider(config)[2] == 'low'
+    assert 'Invalid ai.effort' in caplog.text
+
+
+@pytest.mark.parametrize('name', ['gemini', 'anthropic'])
+def test_resolve_provider_effort_ignored_outside_openrouter(name):
+    assert ai_writer.resolve_provider({'ai': {'provider': name, 'effort': 'high'}})[2] is None
 
 
 def test_unknown_provider_warns(caplog):
