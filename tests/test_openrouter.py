@@ -68,6 +68,40 @@ def test_permanent_errors(api, response):
     assert len(api[0]) == 1
 
 
+def test_error_message_logged_without_secrets(api, caplog):
+    api[1].append(Response(401, {'error': {'message': 'No auth credentials', 'code': 401}}))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert 'HTTP 401' in caplog.text and 'No auth credentials' in caplog.text
+    assert 'secret' not in caplog.text and 'Bearer' not in caplog.text
+
+
+def test_error_field_in_200_logs_value(api, caplog):
+    api[1].append(Response(200, {'error': 'quota exceeded'}))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert 'HTTP 200' in caplog.text and 'quota exceeded' in caplog.text
+
+
+def test_non_json_error_body_snippet(api, caplog):
+    resp = Response(400, ValueError('bad'))
+    resp.text = 'x' * 500
+    api[1].append(resp)
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert 'HTTP 400' in caplog.text and 'x' * 300 in caplog.text and 'x' * 301 not in caplog.text
+
+
+@pytest.mark.parametrize('payload', [{'choices': []}, {'choices': [{}]}, {'choices': [{'message': {'content': None}}]}, {'choices': 'x'}, {}])
+def test_unexpected_format_logged(api, caplog, payload):
+    api[1].append(Response(200, payload))
+    assert ai_writer._generate_with_openrouter('p', 'm') is None
+    assert 'OpenRouter response has an unexpected format' in caplog.text
+    assert len(api[0]) == 1
+
+
+def test_parts_without_text_count_as_empty(api):
+    api[1].append(ok([{'type': 'text', 'text': 'a'}, {'type': 'image'}, {'type': 'text'}, {'type': 'text', 'text': 'b'}]))
+    assert ai_writer._generate_with_openrouter('p', 'm') == 'ab'
+
+
 def test_missing_key(api, monkeypatch):
     monkeypatch.delenv('PROVIDER_API_KEY')
     assert ai_writer._generate_with_openrouter('p', 'm') is None

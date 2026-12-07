@@ -35,9 +35,9 @@ def _api_key(legacy_var: str | None, provider_label: str) -> str | None:
         return key
     legacy_key = os.environ.get(legacy_var, "").strip() if legacy_var else ""
     if legacy_key:
-        log.warning("%s está obsoleta; renomeie para PROVIDER_API_KEY no .env.", legacy_var)
+        log.warning("%s is deprecated; rename it to PROVIDER_API_KEY in .env.", legacy_var)
         return legacy_key
-    log.warning("PROVIDER_API_KEY não configurada — não é possível usar a IA via %s.", provider_label)
+    log.warning("PROVIDER_API_KEY is not set; cannot use AI via %s.", provider_label)
     return None
 
 
@@ -106,6 +106,36 @@ def _generate_with_gemini(user_prompt: str, model: str, system_prompt: str = "",
 
 
 _OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+_SNIPPET_MAX = 300
+
+
+def _snippet(value) -> str:
+    return str(value)[:_SNIPPET_MAX]
+
+
+def _openrouter_error_detail(data, response) -> str:
+    """Error message from the JSON body, else a short snippet of the raw body (never headers or the key)."""
+    error = data.get("error") if isinstance(data, dict) else None
+    if error:
+        return _snippet(error.get("message") if isinstance(error, dict) and error.get("message") else error)
+    return _snippet(getattr(response, "text", "") or "")
+
+
+def _openrouter_content(data) -> str | None:
+    """Validated choices[0].message.content as text, or None when the shape is unexpected."""
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None
+    message = choices[0].get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        return "".join(
+            (part.get("text") or "") if isinstance(part, dict) and part.get("type") == "text" else ""
+            for part in content
+        ).strip()
+    if isinstance(content, str):
+        return content.strip()
+    return None
 
 
 def _openrouter_chat(messages: list[dict], model: str, max_tokens: int) -> str | None:
@@ -120,30 +150,27 @@ def _openrouter_chat(messages: list[dict], model: str, max_tokens: int) -> str |
             time.sleep(wait)
         try:
             response = requests.post(_OPENROUTER_URL, headers=headers, json=payload, timeout=request_timeout_seconds())
-            if response.status_code == 429 or 500 <= response.status_code < 600:
-                log.warning("Falha transitória no OpenRouter (tentativa %d/%d): HTTP %s", attempt, len(waits), response.status_code)
+            status = response.status_code
+            if status == 429 or 500 <= status < 600:
+                log.warning("OpenRouter transient failure (attempt %d/%d): HTTP %s", attempt, len(waits), status)
                 continue
-            if not 200 <= response.status_code < 300:
-                log.warning("Falha no OpenRouter: HTTP %s", response.status_code)
+            try:
+                data = response.json()
+            except ValueError:  # includes requests.exceptions.JSONDecodeError
+                data = None
+            if not 200 <= status < 300 or (isinstance(data, dict) and data.get("error")):
+                log.warning("OpenRouter request failed: HTTP %s: %s", status, _openrouter_error_detail(data, response))
                 return None
-            data = response.json()
-            if not isinstance(data, dict) or data.get("error"):
-                log.warning("Resposta de erro do OpenRouter")
+            if data is None:
+                log.warning("OpenRouter returned invalid JSON: HTTP %s: %s", status, _snippet(getattr(response, "text", "") or ""))
                 return None
-            content = data["choices"][0]["message"]["content"]
-            if isinstance(content, list):
-                content = "".join(part["text"] for part in content if part.get("type") == "text")
-            if not isinstance(content, str):
-                raise ValueError("invalid content")
-            return content.strip()
-        except requests.exceptions.JSONDecodeError as exc:
-            log.warning("Resposta inválida do OpenRouter: %s", exc)
-            return None
+            content = _openrouter_content(data)
+            if content is None:
+                log.warning("OpenRouter response has an unexpected format: %s", _snippet(data))
+                return None
+            return content
         except requests.RequestException as exc:
-            log.warning("Falha de rede no OpenRouter (tentativa %d/%d): %s", attempt, len(waits), exc)
-        except Exception as exc:
-            log.warning("Resposta inválida do OpenRouter: %s", exc)
-            return None
+            log.warning("OpenRouter network failure (attempt %d/%d): %s", attempt, len(waits), exc)
     return None
 
 
@@ -163,11 +190,17 @@ def resolve_provider(config: dict):
     settings = config.get("ai")
     if settings is None:
         legacy = config.get("proposal") or {}
+        if not isinstance(legacy, dict):
+            log.warning("Invalid 'proposal' section in config (expected a mapping); AI disabled.")
+            return None
         settings = {"provider": legacy.get("ia_provider"), "model": legacy.get("ia_model")}
+    if not isinstance(settings, dict):
+        log.warning("Invalid 'ai' section in config (expected a mapping); AI disabled.")
+        return None
     name = settings.get("provider") or "gemini"
-    provider = _PROVIDERS.get(name)
+    provider = _PROVIDERS.get(name) if isinstance(name, str) else None
     if provider is None:
-        log.warning("ai.provider %r desconhecido (use 'anthropic', 'gemini', 'openrouter').", name)
+        log.warning("Unknown ai.provider %r (use 'anthropic', 'gemini', 'openrouter').", name)
         return None
     return provider[0], settings.get("model") or provider[1]
 

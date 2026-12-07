@@ -310,13 +310,13 @@ def test_api_key_precedence_and_legacy(monkeypatch, caplog, legacy, label):
     monkeypatch.setenv(legacy, ' old ')
     monkeypatch.setenv('PROVIDER_API_KEY', ' new ')
     assert ai_writer._api_key(legacy, label) == 'new'
-    assert 'obsoleta' not in caplog.text
+    assert 'deprecated' not in caplog.text
     monkeypatch.delenv('PROVIDER_API_KEY')
     assert ai_writer._api_key(legacy, label) == 'old'
-    assert f'{legacy} está obsoleta' in caplog.text
+    assert f'{legacy} is deprecated' in caplog.text
     monkeypatch.delenv(legacy)
     assert ai_writer._api_key(legacy, label) is None
-    assert 'PROVIDER_API_KEY não configurada' in caplog.text
+    assert 'PROVIDER_API_KEY is not set' in caplog.text
 
 
 @pytest.mark.parametrize('config,name,model', [
@@ -334,8 +334,14 @@ def test_resolve_provider_defaults_and_models(config, name, model):
 
 def test_unknown_provider_warns(caplog):
     assert ai_writer.resolve_provider({'ai': {'provider': 'unknown'}}) is None
-    assert "ai.provider 'unknown' desconhecido" in caplog.text
+    assert "Unknown ai.provider 'unknown'" in caplog.text
     assert "'openrouter'" in caplog.text
+
+
+@pytest.mark.parametrize('config', [{'ai': {'provider': ['gemini']}}, {'ai': {'provider': {'a': 1}}}, {'ai': 'gemini'}, {'ai': ['x']}, {'proposal': 'x'}])
+def test_resolve_provider_malformed_config(config, caplog):
+    assert ai_writer.resolve_provider(config) is None
+    assert caplog.text
 
 
 @pytest.mark.parametrize("name,legacy", [("gemini", "GEMINI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")])
