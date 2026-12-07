@@ -287,7 +287,7 @@ Cada módulo tem uma responsabilidade única.
 - **`ai_writer.py`** — Anthropic ou Gemini (`resolve_provider(config)`: `ai.provider`/`ai.model`, com
   fallback para `proposal.ia_*`). `evaluate_job` (JSON validado: `score` 0–100, `summary`, `strengths`,
   `gaps`; desvio → `None`, "avaliação indisponível") e `tailor_resume` (JSON com `language`, `headline`,
-  `summary`, `skills`, `positions[{index, bullets}]`). `write_cover_letter` (texto de apresentação da Gupy: JSON com `language` e `text`, até 1500 caracteres) e `answer_questions` (respostas da Gupy: só com fatos do perfil; opção fora da lista vira `None`; salário nunca é respondido pela IA). Pretensão salarial entra só no prompt de
+  `summary`, `skills`, `positions[{index, bullets}]`). `write_cover_letter` (texto de apresentação da Gupy: JSON com `language` e `text`, até 1500 caracteres) e `answer_questions` (respostas da Gupy: só com fatos do perfil; opção fora da lista vira `None`, comparando também com `html.unescape`; salário nunca é respondido pela IA; as perguntas vão em um bloco `<company_questions>` próprio, depois da descrição truncada). Pretensão salarial entra só no prompt de
   `evaluate_job`.
 - **`profile.py`** — lê o export do LinkedIn (pasta ou `.zip`): `Profile.csv` e `Positions.csv`
   obrigatórios; tolera "Notes:" e BOM; texto fora do alfabeto latino gera um WARNING por carga.

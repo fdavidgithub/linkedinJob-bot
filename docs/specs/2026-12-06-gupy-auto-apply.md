@@ -204,7 +204,11 @@ adiciona o atributo na própria fixture carregada.
 - `answer_questions(job, profile_text, questions, config) -> dict[qid, str | None]`: JSON
   `{"answers": [{"qid": string, "answer": string | null}]}`. Para pergunta com opções, a
   resposta precisa ser exatamente uma das opções; senão vira `None`. `None` quando o perfil
-  não dá base. A pergunta também vai delimitada e marcada como não confiável.
+  não dá base. As perguntas vão
+  num bloco próprio `<company_questions>` (JSON sem escape HTML, com `</` neutralizado), depois
+  da descrição já truncada em 12000 caracteres (revisão: antes elas se perdiam em vagas longas),
+  e o bloco também é marcado como não confiável. A comparação com as opções aceita a resposta
+  com `html.unescape`.
 - A validação fica num módulo novo `bot/sources/gupy/texts.py` ou junto do `resume.py`,
   reaproveitando `_NUMBERS`/`profile_text`: texto com número que não aparece no perfil →
   descartado. Resposta de texto livre com mais de 1000 caracteres ou vazia → `None`.
