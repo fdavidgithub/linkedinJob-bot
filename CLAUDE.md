@@ -227,7 +227,8 @@ canal de candidatura e o formulário; as fontes concretas são finas. Cada módu
   identifica, o resto passa; remota não é exceção), `remote_only` (+ `accept_unknown_workplace`),
   `workplace_types`, `employment_types`, `seniority`, `min_salary` (só quando a vaga informa salário e a
   moeda bate; normalizado pra mensal conforme `salary_interval`, desconhecido = mensal). Idade máxima em dias
-  inteiros (`published_at` é só data). Lista vazia/`null` = não filtra. Sem IA.
+  inteiros (`published_at` é só data). Lista vazia/`null` = não filtra. Sem IA. `effective_filters(filters,
+  config)` soma `global_filters.exclude_companies` (topo do `config.yaml`, vale pra todas as fontes) ao da fonte.
 - `email_sender.py` — SMTP (`SMTP_*`, `EMAIL_FROM`, `EMAIL_FROM_NAME`): `send(to, subject, body, attachment,
   body_html, bcc)` → `(ok, detalhe)`, nunca levanta exceção. `render_links` gera a versão HTML de
   `[texto](url)`.

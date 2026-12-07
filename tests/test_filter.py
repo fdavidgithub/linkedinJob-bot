@@ -95,3 +95,18 @@ def test_countries_string_is_a_single_item_list():
 ])
 def test_countries_aliases(location, countries, expected):
     assert is_match({**BASE, "location": location}, {"countries": countries}, NOW)[0] is expected
+
+
+def test_global_exclude_companies_merges_with_source_list():
+    from bot.filter import effective_filters
+    config = {"global_filters": {"exclude_companies": ["Robert Half"]}}
+    merged = effective_filters({"exclude_companies": ["Hays"], "remote_only": True}, config)
+    assert merged == {"exclude_companies": ["Hays", "Robert Half"], "remote_only": True}
+    assert is_match({**BASE, "company": "Robert Half Brasil"}, merged, NOW) == (False, "empresa excluída")
+
+
+def test_global_exclude_companies_accepts_string_and_missing_values():
+    from bot.filter import effective_filters
+    assert effective_filters({}, {"global_filters": {"exclude_companies": "Hays"}}) == {"exclude_companies": ["Hays"]}
+    assert effective_filters({"exclude_companies": "Acme"}, {}) == {"exclude_companies": ["Acme"]}
+    assert effective_filters({}, {"global_filters": None}) == {"exclude_companies": []}

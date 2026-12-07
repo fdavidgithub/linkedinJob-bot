@@ -1,3 +1,4 @@
+import pytest
 import pandas as pd
 
 from bot.sources.jobboard import jobspy_client
@@ -50,3 +51,16 @@ def test_indeed_backoff_is_independent(monkeypatch):
     source.run_cycle(config)
     assert source.store.last_search()["blocked_streak"] == 1
     assert linkedin_store.last_search() == {}
+
+
+def test_global_exclude_companies_filters_in_run_cycle(monkeypatch):
+    from bot import ai_writer, profile
+    from bot.sources.indeed.source import IndeedSource
+    source = IndeedSource()
+    job = {"id": "in-7", "title": "Dev", "company": "Hays Recruitment", "job_url": "https://indeed.com/7", "description": "Python"}
+    monkeypatch.setattr(source, "search", lambda settings: jobspy_client.SearchResult([job], 1, 0, [], False, 1, 1))
+    monkeypatch.setattr(profile, "load_profile", lambda config: {})
+    monkeypatch.setattr(ai_writer, "evaluate_job", lambda *a, **k: pytest.fail("filtered job must not reach the AI"))
+    config = {"global_filters": {"exclude_companies": ["hays"]}, "indeed": {"search": {"keywords": ["Python"]}}}
+    source.run_cycle(config)
+    assert source.store.get("in-7")["status"] == "filtered"

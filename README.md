@@ -207,6 +207,9 @@ O `config.yaml` (fora do git) tem estas seções:
 - **`ai`**: `provider` (`gemini` ou `anthropic`) e `model`. Sem a seção, usa `proposal.ia_provider`
   / `proposal.ia_model` (compatibilidade).
 - **`profile`**: `linkedin_export` (pasta ou `.zip`), `linkedin_url` e `contact`.
+- **`global_filters`**: `exclude_companies`, lista de empresas (ex.: recrutadoras e outsourcing)
+  descartadas em todas as fontes de vagas, somada ao `filters.exclude_companies` de cada uma. O
+  termo é procurado dentro do nome da empresa, sem diferenciar maiúsculas.
 - **`linkedin`**, **`indeed`**, **`glassdoor`** e **`gupy`**: cada fonte tem `enabled` (default
   `false` no `config.example.yaml`). Abaixo, a seção `linkedin`; as diferenças das outras estão
   depois da lista.

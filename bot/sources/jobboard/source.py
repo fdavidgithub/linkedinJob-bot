@@ -126,7 +126,7 @@ class JobBoardSource(JobSource):
                 log.info("Skipping job %s: %s", job["id"], duplicate)
                 counts["duplicates"] += 1
                 continue
-            matched, reason = job_filter.is_match(job, section.get("filters") or {}, now)
+            matched, reason = job_filter.is_match(job, job_filter.effective_filters(section.get("filters") or {}, config), now)
             if not matched:
                 self.store.register(job, "filtered", reason)
                 counts["filtered"] += 1
@@ -194,7 +194,7 @@ class JobBoardSource(JobSource):
             if fingerprint_key is not None:
                 seen.add(fingerprint_key)
             counts["seen"] += 1
-            matched, _ = job_filter.is_match(job, section.get("filters") or {}, datetime.now(timezone.utc))
+            matched, _ = job_filter.is_match(job, job_filter.effective_filters(section.get("filters") or {}, config), datetime.now(timezone.utc))
             if not matched:
                 counts["filtered"] += 1
                 continue

@@ -12,6 +12,19 @@ def excluded_keyword(text: str, keywords: list[str]) -> str | None:
     return next((word for word in keywords if word.casefold() in lower), None)
 
 
+def _as_list(value) -> list:
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else list(value)
+
+
+def effective_filters(filters: dict, config: dict) -> dict:
+    """Source filters plus the companies from the top-level `global_filters.exclude_companies`."""
+    global_filters = config.get("global_filters") or {}
+    companies = _as_list(filters.get("exclude_companies")) + _as_list(global_filters.get("exclude_companies"))
+    return {**filters, "exclude_companies": companies}
+
+
 _COUNTRY_ALIASES = {
     "brasil": "brazil", "usa": "united states", "us": "united states", "eua": "united states",
     "estados unidos": "united states", "united states of america": "united states",

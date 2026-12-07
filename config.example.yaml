@@ -13,6 +13,12 @@ profile:
     city: ""
     website: ""
 
+# Filtros que valem para todas as fontes de vagas (somados aos `filters` de cada fonte).
+# exclude_companies: recrutadoras/outsourcing cujas vagas nunca devem ser indicadas; o termo é
+# procurado dentro do nome da empresa, sem diferenciar maiúsculas (ex: "Robert Half", "Hays").
+global_filters:
+  exclude_companies: []
+
 linkedin:
   enabled: true
   search:

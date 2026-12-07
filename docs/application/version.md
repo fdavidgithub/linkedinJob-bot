@@ -6,7 +6,7 @@ atualizado pelo agente conforme a skill `application-version`.
 ## Versão Atual
 
 ```text
-1.2.0
+1.3.0
 ```
 
 A versão começa em `0.0.1` quando este arquivo é criado. O histórico anterior
@@ -47,6 +47,7 @@ Registre do mais recente para o mais antigo.
 
 | Versão  | Data       | Tipo  | Justificativa                |
 | ------- | ---------- | ----- | ---------------------------- |
+| 1.3.0   | 2026-12-06 | MINOR | Nova funcionalidade compatível: lista global `global_filters.exclude_companies` no `config.yaml`, somada ao `exclude_companies` de cada fonte, para descartar em todas as fontes vagas de recrutadoras/outsourcing informadas. Opcional; sem a seção, nada muda. |
 | 1.2.0   | 2026-12-06 | MINOR | Nova funcionalidade compatível: filtro `countries` no `config.yaml` (lista de países aceitos, ex.: `[Brasil]`, para todas as fontes), opcional e vazio por padrão, então um `config.yaml` atual continua válido e sem mudança de comportamento. Corrige também: siglas de estado brasileiro (ex.: `SP`) lidas como EUA nas buscas do JobSpy, datas de experiência do currículo localizadas para pt-BR com cargos atuais marcados, e aviso no log/Telegram quando o export do perfil do LinkedIn tem texto não latino. Essas correções são PATCH e ficam incluídas neste MINOR (um único componente incrementado). |
 | 1.1.0   | 2026-12-06 | MINOR | Nova funcionalidade compatível: o bot passa a pesquisar vagas também no Indeed, no Glassdoor e na Gupy, além do LinkedIn. Cada fonte é ligada no `config.yaml` (seções `indeed`, `glassdoor` e `gupy`, desligadas no exemplo) e tem seu próprio registro, backoff e fila (`data/<fonte>_jobs.json`, `_state.json`, `_apply.json`). Vaga repetida entre fontes é avisada uma vez só. Um `config.yaml` atual continua válido sem as seções novas (fontes não ligadas não iniciam), e os dados em `data/linkedin_*` são mantidos. |
 | 1.0.0   | 2026-12-06 | MAJOR | Mudança incompatível: o bot deixou de ser um monitor de projetos do 99Freelas e virou o Job Monitor Bot. Saíram as fontes 99Freelas, Workana, GitHub e APinfo (com seus módulos, o portfólio e o esquema de config.yaml) e entrou a fonte LinkedIn via JobSpy, com perfil do export do LinkedIn, currículo `.docx` por vaga e novos campos de `.env` (pretensão salarial CLT/PJ). Configuração e comportamento do bot mudam: o `config.yaml` e o `.env` antigos não servem mais ao bot sem ajuste. Os dados históricos em `data/` foram preservados. |
