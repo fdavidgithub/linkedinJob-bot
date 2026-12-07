@@ -12,8 +12,14 @@ def excluded_keyword(text: str, keywords: list[str]) -> str | None:
     return next((word for word in keywords if word.casefold() in lower), None)
 
 
-_COUNTRY_ALIASES = {"brasil": "brazil", "usa": "united states", "us": "united states", "eua": "united states",
-                    "estados unidos": "united states", "united states of america": "united states"}
+_COUNTRY_ALIASES = {
+    "brasil": "brazil", "usa": "united states", "us": "united states", "eua": "united states",
+    "estados unidos": "united states", "united states of america": "united states",
+    "uk": "united kingdom", "reino unido": "united kingdom", "mexico": "mexico", "alemanha": "germany",
+    "espanha": "spain", "franca": "france", "italia": "italy", "canada": "canada", "colombia": "colombia",
+    "holanda": "netherlands", "paises baixos": "netherlands", "irlanda": "ireland", "india": "india",
+    "japao": "japan", "australia": "australia",
+}
 
 
 _KNOWN_COUNTRIES = frozenset(name.strip() for name in (
@@ -60,7 +66,10 @@ def is_match(job: dict, filters: dict, now: datetime) -> tuple[bool, str]:
         location = normalize(job.get("location") or "")
         if not any(normalize(value) in location for value in locations):
             return False, "localização incompatível"
-    countries = {_country(c) for c in filters.get("countries") or []}
+    configured = filters.get("countries") or []
+    if isinstance(configured, str):
+        configured = [configured]
+    countries = {_country(c) for c in configured}
     if countries:
         # Only a last comma part that is a known country name identifies the country: "Campinas, SP" or
         # "Campinas, São Paulo" pass because we cannot tell where they are for sure.

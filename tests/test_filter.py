@@ -77,3 +77,21 @@ def test_countries_filter(location, countries, expected):
 def test_countries_filter_does_not_exempt_remote_jobs():
     job = {**BASE, "workplace_type": "remote", "location": "United States"}
     assert is_match(job, {"countries": ["Brasil"]}, NOW) == (False, "país incompatível")
+
+
+def test_countries_string_is_a_single_item_list():
+    assert is_match({**BASE, "location": "Lisboa, Portugal"}, {"countries": "Brasil"}, NOW) == (False, "país incompatível")
+    assert is_match({**BASE, "location": "Campinas, Brazil"}, {"countries": "Brasil"}, NOW)[0]
+
+
+@pytest.mark.parametrize("location,countries,expected", [
+    ("London, UK", ["United Kingdom"], True), ("London, United Kingdom", ["UK"], True),
+    ("London, UK", ["Reino Unido"], True), ("London, UK", ["Brasil"], False),
+    ("Madrid, Espanha", ["Spain"], True), ("Madrid, Spain", ["Espanha"], True),
+    ("Cidade do México, México", ["Mexico"], True), ("Berlin, Germany", ["Alemanha"], True),
+    ("Paris, França", ["Brazil"], False), ("Amsterdam, Países Baixos", ["Holanda"], True),
+    ("Tokyo, Japão", ["Japan"], True), ("Toronto, Canadá", ["Canada"], True),
+    ("Bogotá, Colômbia", ["colombia"], True), ("Dublin, Irlanda", ["Brazil"], False),
+])
+def test_countries_aliases(location, countries, expected):
+    assert is_match({**BASE, "location": location}, {"countries": countries}, NOW)[0] is expected
