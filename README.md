@@ -282,6 +282,9 @@ O `config.yaml` (fora do git) tem estas seções:
     `max_auto_per_day` limita as candidaturas automáticas por dia (dia no fuso `America/Sao_Paulo`; conta
     só as que chegaram ao clique de envio). Vaga acima do limite fica na fila para o dia seguinte, com um
     aviso no Telegram.
+    **Migração (1.4.0):** quem já usava `auto_apply` no LinkedIn ou no Indeed passa a ter, por padrão, o
+    limite de 1 candidatura automática por dia. Ajuste em `max_auto_per_day` (o `config.example.yaml`
+    já traz o valor explícito).
 - **`indeed`** e **`glassdoor`**: mesmo formato de `linkedin` (`search`, `monitoring`, `filters`,
   `evaluation`, `max_per_cycle`, `application`; veja `config.example.yaml`). `search.country`
   (default `brazil`) vai em `country_indeed`. No Glassdoor, `search.locations` é obrigatório e `search.easy_apply_only` e

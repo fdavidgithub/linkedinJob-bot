@@ -43,6 +43,7 @@ tests/
 ├── test_gupy_apply.py          # fluxo da candidatura na Gupy (páginas falsas e fixtures do §5 da spec)
 ├── test_gupy_client.py         # página pública da Gupy (fixture HTML) e normalização
 ├── test_gupy_details.py        # leitura da página da vaga (fetch_job_details)
+├── test_gupy_extract_questions.py  # JavaScript real de extração das perguntas, em Chromium headless local (set_content, sem rede; pula se o Chromium não existir)
 ├── test_gupy_source.py         # canal automático da Gupy, texto gerado e mensagens
 ├── test_gupy_texts.py          # validação do texto de apresentação e das respostas da IA
 ├── test_indeed_source.py       # ciclo da fonte Indeed (JobSpy falso)
@@ -104,7 +105,16 @@ Se um refactor mover uma função de módulo, só o `api` muda. Os testes e os s
 - Um snapshot quebrado é mudança visível pro usuário no Telegram. Regrave só quando a mudança for
   intencional: `UPDATE_SNAPSHOTS=1 python -m pytest`. Nunca regrave pra "consertar" um refactor.
 - Snapshots existentes: `email_manual_previa`, `email_manual_enviado`, `email_manual_falha`,
-  `linkedin_aprovacao`, `linkedin_aprovacao_avaliada`.
+  `linkedin_aprovacao`, `linkedin_aprovacao_avaliada`. Da Gupy: `gupy_candidatura_enviada`, `gupy_candidatura_manual`,
+  `gupy_dry_run_candidatura`, `gupy_dry_run_nao_simulada`, `gupy_sessao_expirada`.
+
+---
+
+## Chromium local
+
+`test_gupy_extract_questions.py` é o único teste que abre um navegador: roda o JavaScript de extração
+sobre a fixture com `page.set_content`, sem rede. Se o Chromium do Playwright não estiver instalado, o
+teste é **pulado** com `pytest.skip` e o motivo (não falha). Não há marcadores customizados no `pytest.ini`.
 
 ---
 
