@@ -101,6 +101,14 @@ class JobBoardSource(JobSource):
                 break
         return queued
 
+    def _evaluate(self, job, person, config, evaluation_config):
+        if not evaluation_config.get("enabled", True):
+            return None
+        log.info("%s evaluating job %s with AI", self.display_name, job["id"])
+        evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config)
+        log.info("%s job %s evaluated: score=%s", self.display_name, job["id"], evaluation["score"] if evaluation else "unavailable")
+        return evaluation
+
     def run_cycle(self, config):
         self._config = config
         settings = self.client.build_settings(config)
@@ -142,7 +150,7 @@ class JobBoardSource(JobSource):
                 continue
             if counts["queued"] >= section.get("max_per_cycle", 10):
                 continue  # checked before the AI call; the job is not recorded and returns next search
-            evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
+            evaluation = self._evaluate(job, person, config, evaluation_config)
             if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
                 self.store.register(job, "low_score", extra={"evaluation": evaluation})
                 counts["low_score"] += 1
@@ -209,7 +217,7 @@ class JobBoardSource(JobSource):
             if not matched:
                 counts["filtered"] += 1
                 continue
-            evaluation = ai_writer.evaluate_job(job, profile.profile_text(person), config) if evaluation_config.get("enabled", True) else None
+            evaluation = self._evaluate(job, person, config, evaluation_config)
             if evaluation and evaluation["score"] < evaluation_config.get("min_score", 60):
                 counts["low_score"] += 1
                 continue
@@ -217,7 +225,9 @@ class JobBoardSource(JobSource):
             counts["sent"] += 1
             if self._browser is not None and self._auto_apply_enabled and not application_simulated:
                 self._application_error = None
-                if self.application_channel(job, config) != self.auto_channel:
+                channel = self.application_channel(job, config)
+                log.info("%s simulating application for job %s channel=%s", self.display_name, job["id"], channel)
+                if channel != self.auto_channel:
                     if not skip_noted:
                         telegram_api.send_message(self.views.simulation_skipped_text(self._application_error))
                         skip_noted = True

@@ -327,3 +327,39 @@ def test_evaluate_error_during_navigation_is_retried():
     page = TransitionPage(['welcome', 'loading', 'personalize_modal', 'personalization', 'finished'], settle_after=1, raise_once=True)
     result, _ = run(page)
     assert result.status == 'applied'
+
+
+def test_dry_run_logs_steps_without_content(caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger='bot.sources.gupy.apply')
+    page = Page(['personalize_modal', 'personalization'])
+    browser = Browser(page)
+    item = {'application_url': 'https://company.gupy.io/apply?token=SECRET', 'cover_letter': 'PRIVATE COVER LETTER', 'job': {'id': 'gp-9', 'title': 'Dev'}}
+    result = apply.run_application(browser, item, {}, {}, lambda q: {}, {}, lambda: None, dry_run=True)
+    assert result.status == 'submitted_unconfirmed'
+    text = caplog.text
+    for expected in ('gp-9', 'dry_run=True', 'https://company.gupy.io/apply ', 'logged in', 'personalize modal', 'personalization', 'chars=20', 'stopping before finishing'):
+        assert expected in text
+    assert 'SECRET' not in text and 'PRIVATE COVER LETTER' not in text
+
+
+def test_question_logs_have_counts_but_no_answers(caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger='bot.sources.gupy.apply')
+    page = Page(['questions'])
+    page.questions = [{'qid': 'q1', 'name': 'additional-question-textarea-1', 'label': 'Why?', 'type': 'text', 'required': True, 'options': []},
+                      {'qid': 'q2', 'name': 'additional-question-textarea-2', 'label': 'Extra', 'type': 'text', 'required': False, 'options': []}]
+    result, _ = run(page, dry_run=True, ai=lambda questions: {'q1': 'SECRET ANSWER'})
+    assert result.status == 'submitted_unconfirmed'
+    assert 'total=2' in caplog.text and 'sent_to_ai=1' in caplog.text and 'skipped_optional=1' in caplog.text
+    assert 'stopping before saving' in caplog.text
+    assert 'SECRET ANSWER' not in caplog.text
+
+
+def test_blocked_and_error_are_logged(caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger='bot.sources.gupy.apply')
+    page = Page(['welcome'])
+    page.url = 'https://company.gupy.io/candidates/signin'
+    run(page)
+    assert 'session expired' in caplog.text and apply.SESSION_ERROR in caplog.text

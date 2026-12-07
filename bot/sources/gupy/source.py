@@ -55,15 +55,18 @@ class GupySource(JobBoardSource):
         job = item.get('job') or {}
         if 'cover_letter' not in item:
             item['cover_letter'] = None
-            for _ in range(2):
+            for attempt in range(1, 3):
+                log.info("Gupy generating cover letter (attempt %d/2)", attempt)
                 text = ai_writer.write_cover_letter(job, profile_data, self._config)
                 text = texts.validate_text(text, profile_data)
+                log.info("Gupy cover letter attempt %d: %s", attempt, f"ok chars={len(text)}" if text is not None else "failed")
                 if text is not None:
                     item['cover_letter'] = text
                     break
             if not dry_run and job.get('id'):
                 self.answers.set_item(job['id'], item)
         def answer_questions(questions):
+            log.info("Gupy asking AI to answer %d question(s)", len(questions))
             generated = ai_writer.answer_questions(job, profile_data, questions, self._config)
             options = {question['qid']: question.get('options') or [] for question in questions}
             return {qid: texts.validate_answer(value, profile_data, options.get(qid)) for qid, value in generated.items()}

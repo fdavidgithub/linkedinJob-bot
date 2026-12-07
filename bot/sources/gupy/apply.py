@@ -1,9 +1,12 @@
 """Conservative application flow for the observed Gupy screens."""
-import re
+from urllib.parse import urlsplit
 
+from bot.logger_setup import get_logger
 from bot.sources.gupy import client, texts
 from bot.sources.linkedin import apply_form
 from bot.sources.jobboard.answers import normalize_label
+
+log = get_logger(__name__)
 
 CONTINUE = 'Continuar'
 SAVE = 'Salvar e continuar'
@@ -70,6 +73,7 @@ def _fill_questions(page, questions, facts, saved, ai, salaries, job):
             values[question['qid']] = value
         elif not restricted and classification != 'salary_expectation':
             unknown.append(question)
+    log.info("Gupy questions: total=%d from_profile=%d sent_to_ai=%d", len(questions), len(values), len(unknown))
     generated = ai(unknown) if unknown else {}
     for question in questions:
         value = values.get(question['qid'])
@@ -88,15 +92,25 @@ def _fill_questions(page, questions, facts, saved, ai, salaries, job):
         else:
             page.locator(f'textarea[name="{name}"]').fill(str(value))
         fills.append({'label': question['label'], 'value': str(value)})
+    skipped = sum(1 for question in questions if not question.get('required') and question['qid'] not in values)
+    log.info("Gupy questions filled=%d to_telegram=%d skipped_optional=%d", len(fills), len(missing), skipped)
     return fills, missing
 
 
 def _wait_for_session(page):
     """The apply URL goes through /candidates/auth (SSO) and takes a few seconds to settle."""
     for _ in range(POLL_ATTEMPTS):
-        if LOGGED_IN in page.url or '/candidates/signin' in page.url or '/login' in page.url or apply_form.has_captcha(page):
+        if LOGGED_IN in page.url:
+            log.info("Gupy SSO finished: logged in")
+            return
+        if '/candidates/signin' in page.url or '/login' in page.url:
+            log.info("Gupy SSO finished: session expired")
+            return
+        if apply_form.has_captcha(page):
+            log.info("Gupy SSO finished: CAPTCHA")
             return
         page.wait_for_timeout(POLL_MS)
+    log.info("Gupy SSO wait timed out")
 
 
 def _blocker(page):
@@ -155,6 +169,16 @@ def _advance(page, button):
     return False
 
 
+def _safe_url(url):
+    parts = urlsplit(str(url or ''))
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+
+def _blocked(reason):
+    log.info("Gupy application blocked: %s", reason)
+    return apply_form.Outcome('blocked', reason)
+
+
 def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_run=False):
     context = None
     submitting = False
@@ -171,6 +195,8 @@ def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_
     def advance(button):
         return _advance(page, button)
 
+    job_info = item.get('job') or {}
+    log.info("Gupy application start job=%s title=%s url=%s dry_run=%s", job_info.get('id'), job_info.get('title'), _safe_url(item.get('application_url')), dry_run)
     try:
         context = browser.new_context(storage_state=client.GUPY_AUTH_PATH)
         page = context.new_page()
@@ -179,55 +205,69 @@ def run_application(browser, item, facts, answers, ai, salaries, on_submit, dry_
         for _ in range(8):
             blocked = _blocker(page)
             if blocked:
+                log.info("Gupy application blocked: %s", blocked.detail)
                 return blocked
             button = _visible(page, CONTINUE)
             if button:
-                pass
+                log.info("Gupy step: welcome")
             elif page.locator('h1').count() and page.get_by_role('heading', name='Dados adicionais', exact=True).count():
+                log.info("Gupy step: additional data")
                 for name in RADIO_GROUPS:
                     if not page.locator(f'input[name="{name}"]:checked').count():
                         page.locator(f'input[name="{name}"][value="no"]').check()
                 button = _visible(page, SAVE)
                 if not button:
-                    return apply_form.Outcome('blocked', UNKNOWN_STEP)
+                    return _blocked(UNKNOWN_STEP)
             elif _visible(page, ANSWER_NOW):
+                log.info("Gupy step: questions intro")
                 button = _visible(page, ANSWER_NOW)
             elif page.locator(QUESTION_SELECTOR).count() and not _visible(page, PERSONALIZE) and not page.locator(PRESENTATION).count():
+                log.info("Gupy step: questions")
                 questions = page.evaluate(EXTRACT_QUESTIONS)
                 new_filled, missing = _fill_questions(page, questions, facts, answers, ai_once, salaries, item.get('job') or {})
                 filled.extend(new_filled)
                 if missing:
+                    log.info("Gupy application needs answers: %d question(s) sent to Telegram", len(missing))
                     return apply_form.Outcome('needs_answers', questions=missing, filled=filled)
                 if dry_run:
+                    log.info("Gupy dry run: stopping before saving the questions")
                     return apply_form.Outcome('submitted_unconfirmed', 'Simulation only', filled=filled)
                 button = _visible(page, SAVE)
                 if not button:
-                    return apply_form.Outcome('blocked', UNKNOWN_STEP)
+                    return _blocked(UNKNOWN_STEP)
             elif _visible(page, PERSONALIZE):
+                log.info("Gupy step: personalize modal")
                 button = _visible(page, PERSONALIZE)
             elif page.locator(PRESENTATION).count():
+                log.info("Gupy step: personalization")
                 if item.get('cover_letter') is not None:
+                    log.info("Gupy personalization filled chars=%d", len(item['cover_letter']))
                     page.locator(PRESENTATION).fill(item['cover_letter'])
                     filled.append({'label': 'Texto de apresentação', 'value': item['cover_letter']})
                 if dry_run:
+                    log.info("Gupy dry run: stopping before finishing the application")
                     return apply_form.Outcome('submitted_unconfirmed', 'Simulation only', filled=filled)
                 button = _visible(page, FINISH)
                 if not button or page.get_by_role('heading', name=SUCCESS, exact=True).count():
-                    return apply_form.Outcome('blocked', UNKNOWN_STEP)
+                    return _blocked(UNKNOWN_STEP)
+                log.info("Gupy clicking finish")
                 on_submit()
                 submitting = True
                 button.click(timeout=5000)
                 try:
                     page.get_by_role('heading', name=SUCCESS, exact=True).wait_for(timeout=15000)
                 except Exception:
+                    log.info("Gupy application submitted_unconfirmed: success heading not found")
                     return apply_form.Outcome('submitted_unconfirmed', filled=filled)
+                log.info("Gupy application succeeded")
                 return apply_form.Outcome('applied', filled=filled)
             else:
-                return apply_form.Outcome('blocked', UNKNOWN_STEP)
+                return _blocked(UNKNOWN_STEP)
             if not advance(button):
-                return apply_form.Outcome('blocked', NOT_ADVANCING)
-        return apply_form.Outcome('blocked', UNKNOWN_STEP)
-    except Exception:
+                return _blocked(NOT_ADVANCING)
+        return _blocked(UNKNOWN_STEP)
+    except Exception as exc:
+        log.warning("Gupy application error (%s): %s", type(exc).__name__, 'submitted_unconfirmed' if submitting else 'blocked')
         return apply_form.Outcome('submitted_unconfirmed' if submitting else 'blocked', 'Erro no formulário da Gupy', filled=filled)
     finally:
         if context:
