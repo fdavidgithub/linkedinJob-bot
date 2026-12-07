@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import unicodedata
 import threading
 from pathlib import Path
 
@@ -32,24 +33,37 @@ _MONTHS = {
     "pt": ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"),
     "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
 }
-_EN_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-_MONTH_YEAR = re.compile(r"^([A-Za-z]{3,9})\.?\s+(\d{4})$")
+_MONTH_NAMES = (
+    ("january", "janeiro"), ("february", "fevereiro"), ("march", "marco"), ("april", "abril"), ("may", "maio"),
+    ("june", "junho"), ("july", "julho"), ("august", "agosto"), ("september", "setembro"), ("october", "outubro"),
+    ("november", "novembro"), ("december", "dezembro"),
+)
+_MONTH_INDEX = {}
+for _i, (_en, _pt) in enumerate(_MONTH_NAMES):
+    _MONTH_INDEX.update({_en: _i, _pt: _i, _en[:3]: _i, _pt[:3]: _i})
+_MONTH_INDEX.update({"sept": 8, "fev": 1, "abr": 3, "mai": 4, "ago": 7, "set": 8, "out": 9, "dez": 11})
+_MONTH_YEAR = re.compile(r"^(\S+?)\.?\s+(\d{4})$")
+_CURRENT_END = frozenset(("present", "atual", "presente", "current"))
 
 
 def format_date(value, language):
-    """Localize an export date ("Dec 2023"); year-only and unparseable values pass through unchanged."""
+    """Localize an export date ("Dec 2023"); anything but an exact month token plus year passes through unchanged."""
     text = str(value or "").strip()
     match = _MONTH_YEAR.match(text)
-    if match and match.group(1)[:3].casefold() in _EN_MONTHS:
-        month = _EN_MONTHS.index(match.group(1)[:3].casefold())
-        return f"{_MONTHS['en' if language == 'en' else 'pt'][month]} {match.group(2)}"
+    if match:
+        token = unicodedata.normalize("NFKD", match.group(1).casefold())
+        month = _MONTH_INDEX.get("".join(c for c in token if not unicodedata.combining(c)))
+        if month is not None:
+            return f"{_MONTHS['en' if language == 'en' else 'pt'][month]} {match.group(2)}"
     return text
 
 
 def date_range(start, end, language, open_end=True):
     """Join start and end as "<start> – <end>"; an empty end means the current one when open_end."""
     start, end = format_date(start, language), format_date(end, language)
-    if start and not end and open_end:
+    if end.casefold() in _CURRENT_END:
+        end = "Present" if language == "en" else "atual"
+    elif start and not end and open_end:
         end = "Present" if language == "en" else "atual"
     return " – ".join(filter(None, (start, end)))
 
