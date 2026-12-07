@@ -22,7 +22,8 @@ class GupySource(JobBoardSource):
     store = store.JobStore(name)
     answers = answers.ApplyQueue(name)
     views = views.JobBoardViews(tag, "Gupy", callback_prefix, show_regime_expectation=True, detects_easy_apply=False,
-                            blocked_hint="Tente de novo mais tarde e considere usar menos termos de busca.")
+                            blocked_hint="Tente de novo mais tarde e considere usar menos termos de busca.",
+                            simulation_hint="Ao abrir a vaga, a Gupy cria um rascunho; perguntas da empresa não são salvas no dry run.")
 
     def start(self, browser):
         if self._auto_apply_enabled and not os.path.exists(client.GUPY_AUTH_PATH) and not getattr(self, '_warned_missing_session', False):

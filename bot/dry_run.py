@@ -6,10 +6,12 @@ import random
 import sys
 import threading
 import time
+from contextlib import ExitStack
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from dotenv import load_dotenv
+from playwright.sync_api import sync_playwright
 from bot import main as bot_main, notifier
 from bot.logger_setup import get_logger
 from bot.sources import registry
@@ -41,13 +43,28 @@ def main():
     parser = argparse.ArgumentParser(description="Simulate job monitoring")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
     load_dotenv()
     config = bot_main.load_config()
     sources = registry.enabled_sources(config)
     seen = load_seen()
     notifier.notify_bot_status("started", simulated=True)
+    stack = ExitStack()
+    browser = None
     try:
+        browser_sources = [source for source in sources if source.supports_dry_run and source.needs_browser]
+        if browser_sources:
+            try:
+                playwright = stack.enter_context(sync_playwright())
+                browser = playwright.chromium.launch(headless=args.headless)
+                for source in browser_sources:
+                    try:
+                        source.start(browser)
+                    except Exception:
+                        log.exception('Could not start simulation source %s', source.name)
+            except Exception as exc:
+                log.warning('Could not open browser for simulation: %s', exc)
         while True:
             for source in sources:
                 if not source.supports_dry_run:
@@ -64,6 +81,9 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if browser is not None:
+            browser.close()
+        stack.close()
         notifier.notify_bot_status("stopped", simulated=True)
 
 

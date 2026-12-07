@@ -101,3 +101,106 @@ def test_cycle_summary_is_sent(monkeypatch, telegram, snapshot, caplog):
         source.LinkedInSource().simulate_cycle(config, {"li-0"}, False)
     snapshot("linkedin_dry_run_resumo", telegram.last("sendMessage")["text"])
     assert any("Dry run summary" in r.getMessage() for r in caplog.records)
+
+
+def test_main_opens_and_closes_requested_browser(monkeypatch):
+    import sys
+    from contextlib import nullcontext
+    calls = []
+    class Browser:
+        def close(self): calls.append('close')
+    class Chromium:
+        def launch(self, headless):
+            calls.append(headless)
+            return Browser()
+    class Engine:
+        chromium = Chromium()
+    class Source:
+        name = 'fake'
+        supports_dry_run = True
+        needs_browser = True
+        def start(self, browser): calls.append('start')
+        def simulate_cycle(self, *args): calls.append('cycle')
+    monkeypatch.setattr(dry_run, 'sync_playwright', lambda: nullcontext(Engine()))
+    monkeypatch.setattr(dry_run, 'load_dotenv', lambda: None)
+    monkeypatch.setattr(dry_run.bot_main, 'load_config', lambda: {})
+    monkeypatch.setattr(dry_run.registry, 'enabled_sources', lambda config: [Source()])
+    monkeypatch.setattr(sys, 'argv', ['dry_run.py', '--once', '--headless'])
+    dry_run.main()
+    assert calls == [True, 'start', 'cycle', 'close']
+
+
+def test_default_browser_is_visible(monkeypatch):
+    import sys
+    from contextlib import nullcontext
+    calls = []
+    class Browser:
+        def close(self): pass
+    class Chromium:
+        def launch(self, headless):
+            calls.append(headless)
+            return Browser()
+    class Engine:
+        chromium = Chromium()
+    class Source:
+        name = 'fake'
+        supports_dry_run = True
+        needs_browser = True
+        def start(self, browser): pass
+        def simulate_cycle(self, *args): pass
+    monkeypatch.setattr(dry_run, 'sync_playwright', lambda: nullcontext(Engine()))
+    monkeypatch.setattr(dry_run, 'load_dotenv', lambda: None)
+    monkeypatch.setattr(dry_run.bot_main, 'load_config', lambda: {})
+    monkeypatch.setattr(dry_run.registry, 'enabled_sources', lambda config: [Source()])
+    monkeypatch.setattr(sys, 'argv', ['dry_run.py', '--once'])
+    dry_run.main()
+    assert calls == [False]
+
+
+def test_main_continues_if_browser_fails(monkeypatch, caplog):
+    import sys
+    from contextlib import nullcontext
+    class Chromium:
+        def launch(self, **kwargs): raise RuntimeError('no display')
+    class Engine:
+        chromium = Chromium()
+    calls = []
+    class Source:
+        name = 'fake'
+        supports_dry_run = True
+        needs_browser = True
+        def simulate_cycle(self, *args): calls.append('cycle')
+    monkeypatch.setattr(dry_run, 'sync_playwright', lambda: nullcontext(Engine()))
+    monkeypatch.setattr(dry_run, 'load_dotenv', lambda: None)
+    monkeypatch.setattr(dry_run.bot_main, 'load_config', lambda: {})
+    monkeypatch.setattr(dry_run.registry, 'enabled_sources', lambda config: [Source()])
+    monkeypatch.setattr(sys, 'argv', ['dry_run.py', '--once'])
+    with caplog.at_level('WARNING'):
+        dry_run.main()
+    assert calls == ['cycle'] and any('browser' in record.message.lower() for record in caplog.records)
+
+
+def test_gupy_simulation_runs_once_without_persistence(monkeypatch, telegram, snapshot):
+    from pathlib import Path
+    from bot.sources.gupy.source import GupySource
+    from bot.sources.gupy import client as gclient
+    from bot.sources.linkedin.apply_form import Outcome
+    instance = GupySource()
+    config = {'gupy': {'enabled': True, 'search': {'keywords': ['Python']}, 'evaluation': {'enabled': False}, 'application': {'auto_apply': True}}}
+    instance.is_enabled(config)
+    instance._browser = object()
+    jobs = [{'id': 'gp-1', 'source': 'gupy', 'title': 'Dev', 'company': 'Acme', 'job_url': 'https://company.gupy.io/job/1', 'description': 'Python'}]
+    monkeypatch.setattr(instance, 'search', lambda settings: gclient.SearchResult(jobs, 0, 0, [], False, 1, 0))
+    monkeypatch.setattr(instance, 'application_channel', lambda job, config: 'auto_form')
+    monkeypatch.setattr(source.profile, 'load_profile', lambda config: {'name': 'Ada', 'contact': {}, 'positions': []})
+    calls = []
+    def apply(item, facts, answers, on_submit, dry_run=False):
+        calls.append(dry_run)
+        item['cover_letter'] = 'Python'
+        return Outcome('submitted_unconfirmed', 'Simulation only', filled=[{'label': 'Área', 'value': 'Python'}])
+    monkeypatch.setattr(instance, 'run_auto_application', apply)
+    instance.simulate_cycle(config, set(), False)
+    assert calls == [True]
+    assert not Path(instance.store.DATA_PATH).exists() and not Path(instance.answers.APPLY_PATH).exists()
+    message = next(m['text'] for m in telegram.of('sendMessage') if 'Simulação de candidatura' in m['text'])
+    snapshot('gupy_dry_run_candidatura', message)

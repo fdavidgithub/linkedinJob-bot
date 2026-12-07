@@ -171,6 +171,7 @@ class JobBoardSource(JobSource):
         section = config.get(self.section) or {}
         evaluation_config = section.get("evaluation") or {}
         resume_sent = False
+        application_simulated = False
         cross_index = load_cross_source_index(settings.dedupe_republished_days, self.name)
         from bot.sources.registry import ALL_SOURCES
         multi_source = sum(isinstance(source, JobBoardSource) and bool((config.get(source.section) or {}).get("enabled")) for source in ALL_SOURCES) > 1
@@ -213,6 +214,16 @@ class JobBoardSource(JobSource):
                 continue
             telegram_api.send_message("[DRY RUN] " + self.views.approval_text(job, evaluation, simulated=True))
             counts["sent"] += 1
+            if self._browser is not None and self._auto_apply_enabled and not application_simulated:
+                if self.application_channel(job, config) == self.auto_channel:
+                    contact = person.get('contact') or {}
+                    names = (person.get('name') or '').split()
+                    current = (person.get('positions') or [{}])[0]
+                    facts = {'full_name': person.get('name'), 'first_name': names[0] if names else '', 'last_name': ' '.join(names[1:]), 'email': contact.get('email'), 'phone': contact.get('phone'), 'linkedin': contact.get('linkedin'), 'city': contact.get('city'), 'website': contact.get('website'), 'current_title': current.get('title'), 'current_company': current.get('company')}
+                    item = {'job': job, 'application_url': job.get('application_url'), 'resume_path': ''}
+                    outcome = self.run_auto_application(item, facts, self.answers.get_answers(), lambda: None, dry_run=True)
+                    telegram_api.send_message(self.views.simulation_text(job, item, outcome))
+                    application_simulated = True
             if with_resume and not resume_sent:
                 result_resume = resume.build_resume(job, person, config, tailor=(config.get("resume") or {}).get("tailor", True))
                 with open(result_resume["path"], "rb") as stream:
@@ -288,7 +299,7 @@ class JobBoardSource(JobSource):
         return mark
 
     def run_auto_application(self, item, facts, answers, on_submit, dry_run=False):
-        return apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=on_submit)
+        return apply_form.run_application(self._browser, item["application_url"], item["resume_path"], facts, answers, dry_run=dry_run, job=item.get("job") or {}, salaries=profile.salary_expectations(), on_submit=on_submit)
 
     def success_text(self, item):
         return f"{self.views.TAG} ✅ Candidatura enviada"
