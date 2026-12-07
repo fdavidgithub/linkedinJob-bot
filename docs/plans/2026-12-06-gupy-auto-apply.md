@@ -120,7 +120,9 @@ Spec RF3 e RF8.
    - sem `data/gupy_auth_state.json` → `manual` com o motivo; vaga fechada → `manual`;
    - com sessão → `auto_form`, item na fila com `application_url`, `gupy_steps` e
      `cover_letter` gerado uma vez (uma nova tentativa não chama a IA de novo);
-   - falha dupla do texto → manual "Texto de apresentação indisponível";
+   - falha dupla do texto → segue a candidatura automática sem texto gerado
+     (`cover_letter=None`, o `textarea` não é mexido), e a mensagem de sucesso diz "Enviada
+     sem texto de apresentação gerado" (spec RF6); não vai pro manual;
    - `tick` → `applied` → mensagem de sucesso com as próximas etapas (snapshot
      `gupy_candidatura_enviada.json`);
    - `blocked` por sessão → manual + aviso de reimportação, no máximo uma vez por dia

@@ -204,9 +204,12 @@ adiciona o atributo na própria fixture carregada.
   reaproveitando `_NUMBERS`/`profile_text`: texto com número que não aparece no perfil →
   descartado. Resposta de texto livre com mais de 1000 caracteres ou vazia → `None`.
 - Texto de apresentação descartado ou IA indisponível: uma nova tentativa. Na segunda
-  falha → candidatura vai pro manual com o motivo "Texto de apresentação indisponível".
-  (Se a descoberta mostrar que o campo é opcional, o envio segue sem texto, com aviso na
-  mensagem de sucesso.)
+  falha, **o envio segue sem texto gerado**, porque a descoberta (§5) mostrou que o campo é
+  opcional ("etapa opcional"). O `textarea` fica como a Gupy o mostrar (vazio ou com o texto
+  anterior do próprio usuário) e a mensagem de sucesso avisa: "Enviada sem texto de
+  apresentação gerado". `item["cover_letter"] = None` fica gravado, então uma nova tentativa
+  não chama a IA de novo. **Não** vai pro manual. (Decisão do orquestrador em 2026-12-06,
+  resolvendo o conflito com a Tarefa 5 do plano.)
 
 ### RF7 — Fluxo no navegador (`bot/sources/gupy/apply.py`)
 
