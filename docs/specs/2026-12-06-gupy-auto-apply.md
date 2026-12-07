@@ -29,7 +29,7 @@ confirmação depois do ✅.
 | G7 | Antes de abrir o navegador, o bot lê a **página pública da vaga** (`__NEXT_DATA__` → `props.pageProps.job`): `status`, `registerEndDate`, `questionForm`, `jobSteps`. Vaga encerrada → manual com o motivo. As etapas depois do cadastro (testes, entrevistas) entram na mensagem de sucesso, para o usuário saber o que vem a seguir. |
 | G8 | **Barreiras não são contornadas**: CAPTCHA, redirecionamento para login, upload obrigatório que não seja currículo, pedido de completar o perfil ou passo desconhecido → `blocked` → manual com o motivo. A Gupy não mostra "já inscrito" (§5): a proteção contra duplicidade é a do próprio bot. |
 | G9 | Sem evasão: nada de stealth, troca de User-Agent, proxy, pausas aleatórias ou resolução de CAPTCHA. Contexto de navegador novo por candidatura, com o `storage_state` da Gupy. |
-| G10 | Executor da implementação: **OpenCode**, orquestrado pela skill `orca-pipeline` (a sessão roda no Orca). |
+| G10 | Executor da implementação: **Codex** (modelo `gpt-6.1-terra`), orquestrado pela skill `orca-pipeline` (a sessão roda no Orca). Decisão do usuário em 2026-12-06, no lugar do OpenCode (limite mensal do OpenCode esgotado). Esta decisão substitui, para esta tarefa, a linha "Implementação → OpenCode" do `AGENTS.md`. |
 
 ## 3. Fora de escopo
 

@@ -44,6 +44,11 @@ de apresentação e respostas gerados por IA, e um limite diário por plataforma
 
 ## Para o executor
 
+**Executor desta tarefa: Codex (`gpt-6.1-terra`), por decisão do usuário (spec G10).** O
+OpenCode está com o limite mensal esgotado. Esta decisão substitui, para esta tarefa, a regra
+"Implementação → OpenCode" do `AGENTS.md`. O executor Codex implementa normalmente e entrega no
+formato abaixo (o nome do bloco "ENTREGA OPENCODE" é mantido).
+
 - Diretório: `/mnt/storage/git/linkedinJob-bot` (diretório principal; o usuário escolheu
   branch em vez de worktree).
 - Branch: `feat/gupy-auto-apply` (já checada; não crie outra nem troque de branch).
