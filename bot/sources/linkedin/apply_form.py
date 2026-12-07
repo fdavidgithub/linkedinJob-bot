@@ -211,6 +211,7 @@ class Outcome:
     status: str
     detail: str = ""
     questions: list[dict] = field(default_factory=list)
+    filled: list[dict] = field(default_factory=list)
 
 
 def run_application(browser, url, resume_path, facts, answers, dry_run=False, job=None, salaries=None, on_submit=None):
