@@ -5,6 +5,27 @@ from bot.logger_setup import get_logger
 
 log = get_logger(__name__)
 
+DEFAULT_AI_REQUEST_TIMEOUT_SECONDS = 60
+
+
+def request_timeout_seconds() -> int:
+    """Per-request AI timeout from AI_REQUEST_TIMEOUT_SECONDS (integer > 0), read on every call."""
+    raw = os.environ.get("AI_REQUEST_TIMEOUT_SECONDS")
+    if raw is None or not raw.strip():
+        return DEFAULT_AI_REQUEST_TIMEOUT_SECONDS
+    try:
+        value = int(raw)
+        if value > 0:
+            return value
+    except ValueError:
+        pass
+    log.warning("Invalid AI_REQUEST_TIMEOUT_SECONDS=%r; using %d", raw, DEFAULT_AI_REQUEST_TIMEOUT_SECONDS)
+    return DEFAULT_AI_REQUEST_TIMEOUT_SECONDS
+
+
+def _is_timeout(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
+
 
 def _generate_with_anthropic(user_prompt: str, model: str, system_prompt: str = "" , max_tokens: int = 600) -> str | None:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
@@ -18,7 +39,7 @@ def _generate_with_anthropic(user_prompt: str, model: str, system_prompt: str = 
         return None
 
     try:
-        client = Anthropic(api_key=api_key)
+        client = Anthropic(api_key=api_key, timeout=float(request_timeout_seconds()))
         response = client.messages.create(
             model=model,
             max_tokens=max_tokens,
@@ -43,7 +64,7 @@ def _generate_with_gemini(user_prompt: str, model: str, system_prompt: str = "",
         log.warning("Biblioteca 'google-genai' não instalada (ver requirements.txt).")
         return None
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(timeout=request_timeout_seconds() * 1000))
     # 503 (modelo sobrecarregado) e 429 são transitórios e frequentes no Gemini — confirmado
     # em produção (2026-09-21) derrubando quase toda proposta; tenta de novo com backoff.
     esperas = [0, 3, 8, 15]
@@ -65,7 +86,7 @@ def _generate_with_gemini(user_prompt: str, model: str, system_prompt: str = "",
             )
             return (response.text or "").strip()
         except Exception as e:
-            transitorio = any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+            transitorio = _is_timeout(e) or any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
             log.warning("Falha ao gerar proposta via Gemini (tentativa %d/%d): %s", tentativa, len(esperas), e)
             if not transitorio:
                 return None

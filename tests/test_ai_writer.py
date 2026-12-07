@@ -128,3 +128,82 @@ def test_answer_with_html_entities_matches_option(monkeypatch):
     assert ai_writer.answer_questions({}, "profile", questions, {"ai": {"provider": "fake"}}) == {"q": "A & B"}
     _capture(monkeypatch, '{"answers":[{"qid":"q","answer":"A & B"}]}')
     assert ai_writer.answer_questions({}, "profile", questions, {"ai": {"provider": "fake"}}) == {"q": "A & B"}
+
+
+class _FakeGeminiClient:
+    instances = []
+    outcomes = []
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.calls = 0
+        _FakeGeminiClient.instances.append(self)
+        self.models = self
+
+    def generate_content(self, **kwargs):
+        self.calls += 1
+        outcome = _FakeGeminiClient.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return type("R", (), {"text": outcome})()
+
+
+def _fake_gemini(monkeypatch, outcomes):
+    from google import genai
+    _FakeGeminiClient.instances, _FakeGeminiClient.outcomes = [], list(outcomes)
+    monkeypatch.setattr(genai, "Client", _FakeGeminiClient)
+    monkeypatch.setattr(ai_writer.time, "sleep", lambda *_: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "key")
+
+
+def test_gemini_client_receives_default_timeout_in_milliseconds(monkeypatch):
+    monkeypatch.delenv("AI_REQUEST_TIMEOUT_SECONDS", raising=False)
+    _fake_gemini(monkeypatch, ["ok"])
+    assert ai_writer._generate_with_gemini("p", "m") == "ok"
+    assert _FakeGeminiClient.instances[0].kwargs["http_options"].timeout == 60000
+
+
+def test_gemini_client_uses_env_timeout(monkeypatch):
+    monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", "15")
+    _fake_gemini(monkeypatch, ["ok"])
+    ai_writer._generate_with_gemini("p", "m")
+    assert _FakeGeminiClient.instances[0].kwargs["http_options"].timeout == 15000
+
+
+def test_invalid_timeout_falls_back_to_default_with_warning(monkeypatch, caplog):
+    for value in ("abc", "0", "-5", "1.5"):
+        caplog.clear()
+        monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", value)
+        assert ai_writer.request_timeout_seconds() == 60
+        assert "AI_REQUEST_TIMEOUT_SECONDS" in caplog.text
+
+
+def test_gemini_timeout_is_retried(monkeypatch):
+    _fake_gemini(monkeypatch, [TimeoutError("timed out"), "done"])
+    assert ai_writer._generate_with_gemini("p", "m") == "done"
+    assert _FakeGeminiClient.instances[0].calls == 2
+
+
+def test_gemini_non_transient_error_is_not_retried(monkeypatch):
+    _fake_gemini(monkeypatch, [ValueError("bad request"), "never"])
+    assert ai_writer._generate_with_gemini("p", "m") is None
+    assert _FakeGeminiClient.instances[0].calls == 1
+
+
+def test_anthropic_client_receives_timeout(monkeypatch):
+    import anthropic
+    seen = {}
+
+    class FakeAnthropic:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+            self.messages = self
+
+        def create(self, **kwargs):
+            return type("R", (), {"content": [type("B", (), {"type": "text", "text": " hi "})()]})()
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeAnthropic)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
+    monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", "20")
+    assert ai_writer._generate_with_anthropic("p", "m") == "hi"
+    assert seen["timeout"] == 20
