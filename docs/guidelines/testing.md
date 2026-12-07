@@ -56,6 +56,7 @@ tests/
 ├── test_main_boot.py
 ├── test_multi_source_integration.py  # quatro fontes juntas: ciclo, dry run, vaga repetida entre fontes, bloqueio identificado
 ├── fixtures/                   # HTML salvo usado pelos testes (ex.: gupy_search.html, gupy_job_page.html e gupy_apply_*.html, inclusive gupy_apply_questions_empty.html e gupy_apply_questions_named_answered.html, a tela da SoftExpert com `name` igual ao texto da pergunta e campo `disabled`)
+├── test_openrouter.py          # chamada ao OpenRouter com requests falso: payload, retry, erros e chave
 ├── test_profile.py
 ├── test_resume.py
 ├── test_salary_expectation.py

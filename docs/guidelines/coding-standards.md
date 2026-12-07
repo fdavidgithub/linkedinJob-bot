@@ -60,8 +60,10 @@ Argumentos fora da aridade declarada, prefixo desconhecido ou `noop` só respond
 **Obrigatórias para o bot rodar:**
 
 - `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`: sem elas não há aprovação nem notificação.
-- `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, conforme `ai.provider`: sem chave, a avaliação não roda e a
-  vaga segue como "avaliação indisponível".
+- `PROVIDER_API_KEY`, a chave do provedor de IA escolhido em `ai.provider` (`gemini` por padrão,
+  `anthropic` ou `openrouter`): sem chave, a avaliação não roda e a vaga segue como "avaliação
+  indisponível". `GEMINI_API_KEY` e `ANTHROPIC_API_KEY` ainda são aceitas como fallback, com aviso de
+  obsoleta.
 
 **Opcionais:**
 

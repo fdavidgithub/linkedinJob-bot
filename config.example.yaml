@@ -1,7 +1,12 @@
-# Provedor de IA para avaliar vagas e personalizar currículos.
+# Provedor de IA para avaliar vagas e personalizar currículos: anthropic | gemini | openrouter.
+# O padrão é gemini. No OpenRouter, use um modelo como anthropic/claude-sonnet-5.
+# effort: raciocínio do modelo no OpenRouter (none | minimal | low | medium | high | xhigh; padrão low).
+# O raciocínio gasta o mesmo limite de tokens da resposta; esforço alto pode cortar o JSON.
+# Gemini e Anthropic ignoram este campo.
 ai:
   provider: gemini
   model: gemini-3.6-flash
+  effort: low
 
 # Exportação de dados do LinkedIn em pasta ou arquivo ZIP.
 # Como exportar: LinkedIn → Configurações e privacidade → Privacidade dos dados → Obter uma cópia
