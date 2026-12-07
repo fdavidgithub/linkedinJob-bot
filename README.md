@@ -180,7 +180,9 @@ com o motivo.
   sobre deficiência/PcD, raça/cor/etnia, gênero/identidade/orientação, idade/data de nascimento, estado
   civil/filhos, religião, antecedentes criminais, CPF/documentos, nem termos de declaração, veracidade ou
   consentimento. Elas vão direto pro Telegram, e a sua resposta fica salva e é reaproveitada como as
-  demais. A lista de termos está em `bot/sources/gupy/texts.py` (`SENSITIVE_TERMS`).
+  demais. Elas também não usam dados do perfil automaticamente (nem CPF, telefone etc.): só vale a
+  resposta salva pelo usuário; sem ela, a obrigatória vai pro Telegram e a opcional fica em branco.
+  A lista de termos está em `bot/sources/gupy/texts.py` (`SENSITIVE_TERMS`).
 - **Perguntas não obrigatórias** não vão pra IA nem pro Telegram: só são preenchidas se já houver
   resposta salva; senão ficam em branco.
 - **Opção da própria Gupy:** uma resposta que é exatamente uma das opções da pergunta não passa pela
